@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Storybooks · 故事書</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Storybooks">
+<link rel="icon" href="favicon.png">
+<meta name="theme-color" content="#fbf3e1">
+<link rel="stylesheet" href="assets/shelf.css">
+</head>
+<body>
+<main class="shelf">
+  <header>
+    <h1>Storybooks <span>故事書</span></h1>
+    <p class="hint">Tap a book to start · 點一本故事書開始</p>
+  </header>
+  <section class="grid" id="grid" aria-label="Books"></section>
+</main>
+<script src="books.js"></script>
+<script>
+(function () {
+  var grid = document.getElementById('grid');
+  (window.BOOKSHELF || []).forEach(function (b) {
+    var a = document.createElement('a');
+    a.className = 'card';
+    a.href = b.href;
+    var img = document.createElement('img');
+    img.src = b.cover; img.alt = b.title + ' ' + b.titleZh;
+    var cap = document.createElement('div');
+    cap.className = 'cap';
+    cap.innerHTML = '<strong></strong><span></span>';
+    cap.querySelector('strong').textContent = b.title;
+    cap.querySelector('span').textContent = b.titleZh;
+    a.appendChild(img); a.appendChild(cap);
+    grid.appendChild(a);
+  });
+})();
+</script>
+</body>
+</html>

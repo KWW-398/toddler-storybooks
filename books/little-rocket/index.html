@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Little Rocket Goes Around the World · 小火箭繞地球</title>
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Storybooks">
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fbf3e1">
+<link rel="stylesheet" href="../../assets/reader.css">
+</head>
+<body>
+<div id="reader">
+  <header id="topbar">
+    <a id="home" href="../../" aria-label="Bookshelf 書架">🏠</a>
+    <div id="title"></div>
+    <div id="voices" role="group" aria-label="Voice">
+      <button class="vbtn on" data-voice="female" type="button">Mama 媽媽</button>
+      <button class="vbtn" data-voice="male" type="button">Papa 爸爸</button>
+    </div>
+    <button id="micBtn" type="button" aria-pressed="false"><span class="micico">🎤</span><span id="micLabel">Voice off 語音關</span></button>
+  </header>
+
+  <main id="stage">
+    <button id="prev" class="arrow" type="button" aria-label="Previous page 上一頁">◀</button>
+    <div id="frame">
+      <img id="pageImg" alt="" draggable="false">
+      <div id="listen" aria-live="polite"><span class="pulse">🎤</span><span id="listenText">Listening… 請說</span></div>
+      <div id="flash" aria-live="assertive"></div>
+    </div>
+    <button id="next" class="arrow" type="button" aria-label="Next page 下一頁">▶</button>
+  </main>
+
+  <footer id="bottombar">
+    <button id="replay" type="button" aria-label="Read again 再讀一次">🔁 <span>Again 再一次</span></button>
+    <div id="dots" aria-hidden="true"></div>
+    <div id="note" role="status"></div>
+  </footer>
+</div>
+
+<div id="start">
+  <img id="startCover" alt="" draggable="false">
+  <button id="startBtn" type="button">▶ Start 開始</button>
+</div>
+
+<div id="rotate">📱↻<br>Please turn the device sideways<br>請把裝置轉成橫向</div>
+
+<audio id="player" preload="auto" playsinline></audio>
+
+<script src="book.js"></script>
+<script src="../../assets/reader.js"></script>
+</body>
+</html>
