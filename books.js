@@ -1,15 +1,9 @@
-// Books on the shelf. To add a book, add one entry here.
+// Books on the shelf, newest first. To add a book, add one entry here.
 window.BOOKSHELF = [
-  {
-    title: "Please and Thank You",
-    titleZh: "請和謝謝",
-    cover: "books/please-and-thank-you/img/page00.webp",
-    href: "books/please-and-thank-you/"
-  },
-  {
-    title: "Little Rocket Goes Around the World",
-    titleZh: "小火箭繞地球",
-    cover: "books/little-rocket/img/page00.webp",
-    href: "books/little-rocket/"
-  }
+  { title: "Please and Thank You", titleZh: "請和謝謝", cover: "books/please-and-thank-you/img/page00.webp", href: "books/please-and-thank-you/" },
+  { title: "Little Rocket Goes Around the World", titleZh: "小火箭繞地球", cover: "books/little-rocket/img/page00.webp", href: "books/little-rocket/" },
+  { title: "Why Does the Moon Change?", titleZh: "月亮為什麼會變臉？", cover: "books/why-does-the-moon-change/img/page00.webp", href: "books/why-does-the-moon-change/" },
+  { title: "Mix the Colors!", titleZh: "顏色變變變！", cover: "books/mix-the-colors/img/page00.webp", href: "books/mix-the-colors/" },
+  { title: "Toys Go Home!", titleZh: "玩具回家囉！", cover: "books/toys-go-home/img/page00.webp", href: "books/toys-go-home/" },
+  { title: "Brush, Brush, Sparkle!", titleZh: "刷刷刷，亮晶晶！", cover: "books/brush-brush-sparkle/img/page00.webp", href: "books/brush-brush-sparkle/" }
 ];

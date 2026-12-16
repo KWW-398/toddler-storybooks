@@ -5,7 +5,8 @@ Plain HTML, CSS and JavaScript, no build step.
 
 - Shelf: `index.html` lists the books from `books.js`.
 - Each book lives in `books/<book-id>/` and uses the shared reader in `assets/reader.js` and `assets/reader.css`.
-- Each book has its own `book.js` that sets `window.BOOK`.
+- Each book has its own `book.js` that sets `window.BOOK`. Each page can carry `text`, the English words spoken on that page; the Always-listening mode uses it so the narration itself doesn't trigger a command.
+- Two voice modes: **Voice** listens only after each page finishes reading; **Always listening 一直聽** listens all the time and acts on interim results, interrupting the narration. Add `?debug=1` to a book URL to see what the recognizer heard.
 
 ## Using a book
 
@@ -24,7 +25,7 @@ Works best in landscape. On iPad or Android, "Add to Home Screen" opens it full-
    Example conversion: `python3 -c "from PIL import Image; im=Image.open('page_01.png').convert('RGB'); im.resize((1400, round(im.height*1400/im.width))).save('page01.webp','WEBP',quality=82)"`
 3. Put the per-page mp3s in `audio/female/` and `audio/male/` as `page00.mp3`, `page01.mp3`, ...
 4. Copy `index.html` from an existing book folder and change its `<title>`.
-5. Copy `book.js` from an existing book and edit it. One entry per page, in order.
+5. Copy `book.js` from an existing book and edit it. One entry per page, in order, with `text` set to the page's spoken English (from the book's audio script).
    Pages without audio (for example a parents' page) just have `{ image: "img/pageNN.webp" }`.
 6. Add an entry to `books.js` with the title, Chinese title, cover path and folder link.
 7. Commit and push to `main`. GitHub Pages redeploys automatically.
