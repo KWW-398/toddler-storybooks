@@ -14,6 +14,9 @@
   var flash = $('flash'), note = $('note'), dots = $('dots'), startEl = $('start'), frame = $('frame');
   var debugEl = $('debug');
   var DEBUG = /[?&]debug=1\b/.test(location.search);
+  var FORCE_IOS = /[?&]ios=1\b/.test(location.search);   // test hook: use the iOS audio path elsewhere
+  var IS_IOS = FORCE_IOS || /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (debugEl && DEBUG) debugEl.hidden = false;
 
   document.title = BOOK.title + ' · ' + BOOK.titleZh;
@@ -44,6 +47,59 @@
   var cache = pages.map(function (p) { var im = new Image(); im.src = p.image; return im; });
 
   // ---------- audio ----------
+  // iOS: HTMLAudioElement playback takes over the audio session and breaks SpeechRecognition
+  // (and can be silent while the mic is held). On iOS we play through Web Audio instead,
+  // which is reported to coexist with recognition. Other platforms keep the <audio> element.
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var actx = null;
+  var useWA = !!(IS_IOS && AC);
+  var bufCache = {};
+  var waSource = null;
+  var waUnlocked = false;
+
+  function unlockWebAudio() {
+    if (!useWA) return;
+    try {
+      if (!actx) actx = new AC();
+      if (actx.state !== 'running' && actx.resume) { var rp = actx.resume(); if (rp && rp.catch) rp.catch(function () {}); }
+      var b = actx.createBuffer(1, 1, 22050);
+      var src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(0);
+      waUnlocked = true;
+      dbg('audio: WebAudio unlocked, state ' + actx.state);
+    } catch (e) { dbg('audio: WebAudio unlock failed ' + e); useWA = false; }
+  }
+  function loadBuffer(url) {
+    if (bufCache[url]) return bufCache[url];
+    bufCache[url] = fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+      return new Promise(function (resolve, reject) {
+        var p = actx.decodeAudioData(ab, resolve, reject);
+        if (p && p.then) p.then(resolve, reject);
+      });
+    });
+    bufCache[url].catch(function () { delete bufCache[url]; });
+    return bufCache[url];
+  }
+  function stopWA() {
+    if (waSource) { var s0 = waSource; waSource = null; try { s0.onended = null; s0.stop(0); } catch (e) {} }
+  }
+  function playWA(url, token) {
+    if (actx && actx.state !== 'running' && actx.resume) { var rp = actx.resume(); if (rp && rp.catch) rp.catch(function () {}); }
+    loadBuffer(url).then(function (buf) {
+      if (token !== playToken) return;
+      stopWA();
+      var src = actx.createBufferSource();
+      src.buffer = buf; src.connect(actx.destination);
+      src.onended = function () { if (waSource === src) waSource = null; dbg('audio: ended (WebAudio)'); audioFinished(token); };
+      waSource = src;
+      src.start(0);
+      dbg('audio: playing (WebAudio) ' + url.split('/').slice(-2).join('/') + ' ctx=' + actx.state);
+    }, function (e) {
+      if (token !== playToken) return;
+      dbg('audio: WebAudio decode failed, falling back to <audio>: ' + e);
+      playElement(url, token);
+    });
+  }
+
   function audioFor(i) {
     var a = pages[i].audio;
     if (!a) return null;
@@ -53,6 +109,7 @@
   function stopAudio() {
     playToken++;
     audioPlaying = false;
+    stopWA();
     try { player.pause(); } catch (e) {}
   }
 
@@ -71,17 +128,31 @@
     var src = audioFor(idx);
     replayBtn.disabled = !src;
     if (!src) { audioFinished(token); return; }
-    player.onended = function () { audioFinished(token); };
-    player.onerror = function () { audioFinished(token); };
-    player.src = src;
     audioPlaying = true;
     if (mode === 'turn') pauseRecForAudio();   // in "turn" mode the book must not hear itself
     updateListen();
+    if (useWA) playWA(src, token); else playElement(src, token);
+    preloadNext();
+  }
+
+  function playElement(src, token) {
+    player.onended = function () { dbg('audio: ended'); audioFinished(token); };
+    player.onerror = function () { dbg('audio: <audio> error'); audioFinished(token); };
+    player.src = src;
     var p;
-    try { p = player.play(); } catch (e) { p = null; audioFinished(token); }
+    try { p = player.play(); } catch (e) { p = null; dbg('audio: play() threw ' + e); audioFinished(token); }
     if (p && p.then) {
-      p.then(function () {}, function () { audioFinished(token); });
+      p.then(function () { dbg('audio: play() ok ' + src.split('/').slice(-2).join('/')); },
+             function (e) { dbg('audio: play() REJECTED ' + (e && e.name) + ' ' + (e && e.message)); audioFinished(token); });
     }
+  }
+
+  function preloadNext() {
+    if (!useWA || !actx) return;
+    var n = pages[idx + 1], p = pages[idx - 1];
+    [n, p].forEach(function (pg) {
+      if (pg && pg.audio) { var u = pg.audio[voice] || pg.audio.female; if (u) loadBuffer(u); }
+    });
   }
 
   // ---------- navigation ----------
@@ -151,7 +222,7 @@
     if (!DEBUG || !debugEl) return;
     var t = new Date();
     debugLines.push(('0' + t.getMinutes()).slice(-2) + ':' + ('0' + t.getSeconds()).slice(-2) + ' ' + line);
-    if (debugLines.length > 6) debugLines.shift();
+    if (debugLines.length > 9) debugLines.shift();
     debugEl.textContent = debugLines.join('\n');
   }
 
@@ -210,7 +281,10 @@
   var backoff = 300;
   var errStreak = 0;
   var lastAct = { cmd: null, time: 0 };
-  var lastActIndex = -1;        // result index of the utterance that last triggered an action
+  var utt = { index: -1, final: false, text: '', consumed: false };  // per-utterance dedupe state
+  var restartFails = 0;
+  var startWatch = null;
+  var resumeBtn = null;
   var session = 0;
 
   function debounceMs() { return mode === 'always' ? 1200 : 1500; }
@@ -238,14 +312,29 @@
     }
   }
 
-  function makeRec() {
-    if (rec || !supported) return rec;
+  function dropRec() {
+    if (!rec) return;
+    var old = rec; rec = null;
+    old.onend = null; old.onresult = null; old.onerror = null; old.onstart = null; old.onaudiostart = null;
+    try { old.abort(); } catch (e) {}
+  }
+
+  function makeRec(fresh) {
+    if (!supported) return null;
+    if (rec && !fresh) return rec;
+    if (rec && fresh) dropRec();
     try { rec = new SR(); } catch (e) { supported = false; return null; }
     rec.lang = 'en-US';
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 3;
-    rec.onstart = function () { recRunning = true; recStarting = false; session++; lastActIndex = -1; updateListen(); };
+    rec.onstart = function () {
+      recRunning = true; recStarting = false; session++;
+      utt = { index: -1, final: false, text: '', consumed: false };
+      clearTimeout(startWatch); restartFails = 0; showResume(false);
+      dbg('session #' + session + ' started');
+      updateListen();
+    };
     rec.onaudiostart = function () { recRunning = true; recStarting = false; updateListen(); };
     rec.onresult = function (ev) {
       if (mode === 'off') return;
@@ -260,15 +349,19 @@
         if (!alts.length) continue;
         var c = classifyAlts(alts);
         var heard = '"' + alts.join('" | "') + '"' + (r.isFinal ? ' (final)' : ' (interim)');
-        if (!c) { dbg('heard ' + heard + ' -> no command'); continue; }
-        if (i <= lastActIndex) { dbg('heard ' + heard + ' -> ' + c.cmd + ' (already acted on this utterance)'); continue; }
+        if (!c) {
+          dbg('heard ' + heard + ' -> no command');
+          if (i === utt.index && r.isFinal) utt.final = true;
+          continue;
+        }
+        if (!isNewForUtterance(i, r, alts[0])) { dbg('heard ' + heard + ' -> ' + c.cmd + ' (already acted on this utterance)'); if (r.isFinal) utt.final = true; continue; }
         if (mode === 'turn' && (audioPlaying || pausedForAudio)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page is reading)'); continue; }
         if (mode === 'always' && audioPlaying && pageEchoes(c.cmd)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page text echo)'); continue; }
         var now = Date.now();
         // Debounce only repeats of the SAME command, so "back" right after "next" always works.
         if (lastAct.cmd === c.cmd && now - lastAct.time < debounceMs()) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (debounce)'); continue; }
-        lastActIndex = i;
-        dbg('heard ' + heard + ' -> ' + c.cmd + ' [' + c.word + ']');
+        utt = { index: i, final: !!r.isFinal, text: norm(alts[0]), consumed: true };
+        dbg('heard ' + heard + ' -> ' + c.cmd + ' [' + c.word + '] @' + i);
         handleCommand(c.cmd);
         return;
       }
@@ -295,7 +388,9 @@
     };
     rec.onend = function () {
       recRunning = false; recStarting = false;
-      lastActIndex = -1;   // a new session starts numbering results from 0 again
+      clearTimeout(startWatch);
+      utt = { index: -1, final: false, text: '', consumed: false };   // a new session numbers results from 0 again
+      dbg('session ended');
       updateListen();
       if (mode === 'off' || document.hidden) return;
       if (mode === 'turn' && (pausedForAudio || audioPlaying)) return;
@@ -305,17 +400,59 @@
     return rec;
   }
 
+  // Is this result a new utterance we may act on, or a continuation of one we already handled?
+  function isNewForUtterance(i, r, text) {
+    if (!utt.consumed) return true;
+    if (i > utt.index) return true;          // a later slot: new utterance
+    if (i < utt.index) return false;         // older slot
+    // same slot reused: new if the previous utterance finished and this is a fresh interim,
+    // or a different final phrase arriving a moment later
+    if (utt.final && !r.isFinal) return true;
+    if (utt.final && r.isFinal && norm(text) !== utt.text && Date.now() - lastAct.time > 600) return true;
+    return false;
+  }
+
+  function showResume(on) {
+    if (!resumeBtn) {
+      resumeBtn = document.createElement('button');
+      resumeBtn.id = 'resumeBtn'; resumeBtn.type = 'button';
+      resumeBtn.textContent = 'Tap to keep listening · 點一下繼續聽';
+      resumeBtn.addEventListener('click', function () {
+        dbg('resume tapped');
+        restartFails = 0; showResume(false);
+        dropRec(); recRunning = false; recStarting = false;
+        startRec();
+      });
+      frame.appendChild(resumeBtn);
+    }
+    resumeBtn.hidden = !on;
+  }
+
+  function startFailed(why) {
+    restartFails++;
+    dbg('start failed (' + why + '), attempt ' + restartFails);
+    recStarting = false; recRunning = false;
+    if (restartFails >= 3) { showResume(true); updateListen(); return; }
+    dropRec();
+    scheduleRec([300, 1000, 2000][Math.min(restartFails, 2)]);
+  }
+
   function startRec() {
     if (mode === 'off' || document.hidden) return;
     if (mode === 'turn' && (pausedForAudio || audioPlaying)) return;
-    var r = makeRec();
+    if (resumeBtn && !resumeBtn.hidden) return;     // waiting for the user's tap
+    // iOS: use a fresh instance for every session
+    var r = makeRec(IS_IOS && !recRunning && !recStarting);
     if (!r || recRunning || recStarting) return;
     recStarting = true;
-    try { r.start(); }
-    catch (e) { recStarting = false; }
+    try { r.start(); dbg('start() called'); }
+    catch (e) { startFailed('threw ' + (e && e.name)); return; }
     updateListen();
-    // safety: if neither onstart nor onend arrives, allow a retry
-    setTimeout(function () { if (recStarting && !recRunning) { recStarting = false; scheduleRec(800); } }, 4000);
+    // watchdog: iOS can leave start() hanging with no onstart/onerror/onend
+    clearTimeout(startWatch);
+    startWatch = setTimeout(function () {
+      if (recStarting && !recRunning) startFailed('no onstart');
+    }, 2500);
   }
   function scheduleRec(ms) {
     clearTimeout(recTimer);
@@ -324,6 +461,7 @@
   }
   function stopRec() {
     clearTimeout(recTimer);
+    clearTimeout(startWatch);
     if (!rec) return;
     try { rec.abort(); } catch (e) { try { rec.stop(); } catch (e2) {} }
     recRunning = false; recStarting = false;
@@ -369,7 +507,8 @@
       else startRec();                                 // inside the tap
     }
     updateListen();
-    dbg('mode -> ' + mode);
+    dbg('mode -> ' + mode + (IS_IOS ? (useWA ? ' (iOS, WebAudio)' : ' (iOS)') : ''));
+    restartFails = 0; showResume(false);
   }
 
   micBtn.addEventListener('click', function () {
@@ -394,6 +533,7 @@
       stopRec();
       if (audioPlaying && !player.paused) { pausedByHide = true; try { player.pause(); } catch (e) {} }
     } else {
+      if (actx && actx.state !== 'running' && actx.resume) { try { actx.resume(); } catch (e) {} }
       if (pausedByHide) { pausedByHide = false; var p = player.play(); if (p && p.catch) p.catch(function () { audioFinished(playToken); }); }
       if (mode === 'always') scheduleRec(300);
       else if (mode === 'turn' && !audioPlaying) { pausedForAudio = false; scheduleRec(400); }
@@ -404,6 +544,7 @@
   $('startBtn').addEventListener('click', function () {
     started = true;
     startEl.classList.add('gone');
+    unlockWebAudio();          // inside the tap
     show(0);                   // playing inside the tap unlocks audio on iOS
     if (supported) makeRec();  // prepare the recognizer object
     else { micBtn.classList.add('unavailable'); if (alwaysBtn) alwaysBtn.classList.add('unavailable'); }

@@ -102,3 +102,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
   #topbar { justify-content: flex-start; }
   #voices { margin-left: auto; }
 }
+#resumeBtn { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6;
+  background: #e0663a; color: #fff; font-weight: 900; font-size: clamp(18px, 3vw, 30px); padding: 14px 28px; border-radius: 999px;
+  box-shadow: 0 6px 0 #b04a26, 0 8px 20px rgba(0,0,0,.25); }
+#debug { max-height: 45%; overflow: hidden; font-size: 11px; }
