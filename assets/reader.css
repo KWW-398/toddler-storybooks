@@ -126,3 +126,18 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 
 /* video book: three voice choices */
 .vbtn[data-voice="grok"] { white-space: nowrap; }
+
+/* Branching book: two big choice buttons along the bottom of the illustration (choice pages only) */
+#choiceBar { position: absolute; z-index: 5; display: flex; justify-content: center; align-items: flex-end;
+  gap: clamp(14px, 4vw, 56px); padding: 0 4% clamp(8px, 1.6vh, 18px); pointer-events: none; box-sizing: border-box; }
+#choiceBar[hidden] { display: none; }
+.choiceBtn { pointer-events: auto; flex: 0 1 40%; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 0.4em;
+  padding: clamp(6px, 1.4vh, 14px) clamp(10px, 2vw, 28px); border-radius: 999px; border: 4px solid #fff8ea;
+  background: #ffd98a; color: #7a3d1f; font-weight: 900; line-height: 1.05; cursor: pointer;
+  box-shadow: 0 6px 0 #d39a45, 0 8px 18px rgba(60,40,20,.28); }
+.choiceBtn.choice1 { background: #bfe3f5; color: #1f4f70; box-shadow: 0 6px 0 #7fb3d1, 0 8px 18px rgba(60,40,20,.28); }
+.choiceBtn .ce { font-size: clamp(22px, 4.4vh, 46px); }
+.choiceBtn .cl { font-size: clamp(20px, 4.2vh, 44px); white-space: nowrap; }
+.choiceBtn:active { transform: translateY(4px); }
+#choiceBar.nudge .choiceBtn { animation: choiceNudge .6s ease 2; }
+@keyframes choiceNudge { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }

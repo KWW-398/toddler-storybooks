@@ -5,6 +5,20 @@
   var BOOK = window.BOOK;
   if (!BOOK || !BOOK.pages || !BOOK.pages.length) { return; }
   var pages = BOOK.pages;
+  // Branching book (choose-your-own-adventure): pages link with "next" (page id) and choice pages
+  // carry "choice": [{ label, emoji, to, words: "regex alternatives" }, ...]. Only such books change behaviour.
+  var BRANCH = pages.some(function (p) { return p.choice && p.choice.length; });
+  var ID = {};
+  pages.forEach(function (p, i) { if (p.id) ID[p.id] = i; });
+  function pageIndex(ref) { return typeof ref === 'number' ? ref : (ref in ID ? ID[ref] : -1); }
+  function isChoice(i) { return !!(pages[i] && pages[i].choice && pages[i].choice.length); }
+  function nextOf(i) {
+    if (!BRANCH) return i < pages.length - 1 ? i + 1 : -1;
+    if (isChoice(i)) return -1;                       // a choice page waits for a choice
+    if (pages[i].next != null) return pageIndex(pages[i].next);
+    return pages[i].end ? -1 : (i < pages.length - 1 ? i + 1 : -1);
+  }
+  var hist = [];                                     // pages actually visited, for Back
 
   var $ = function (id) { return document.getElementById(id); };
   var img = $('pageImg'), player = $('player');
@@ -19,12 +33,16 @@
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (debugEl && DEBUG) debugEl.hidden = false;
 
-  document.title = BOOK.title + ' · ' + BOOK.titleZh;
-  $('title').textContent = BOOK.title + ' · ' + BOOK.titleZh;
+  var TITLE = BOOK.title + (BOOK.titleZh ? ' · ' + BOOK.titleZh : '');
+  document.title = TITLE;
+  $('title').textContent = TITLE;
   $('startCover').src = pages[0].image;
   $('startCover').alt = BOOK.title;
 
   var idx = 0;
+  var narrIdx = -1;            // page whose narration playPage() last started
+  var questionDoneIdx = -1;    // page whose narration has finished (question spoken)
+  var CHOICE_TAIL_MS = 1500;   // recognizer may deliver the end of the narration just after it stopped
   var voice = 'female';      // Mama by default (video book: Grok Imagine voice, set below)
   var started = false;
   var audioPlaying = false;  // page narration is playing (or about to play)
@@ -120,6 +138,8 @@
   // Narration of the current page finished, failed, or the page has none: listen again.
   function audioFinished(token) {
     if (token !== playToken) return;
+    questionDoneIdx = narrIdx;
+    if (BRANCH) setTimeout(updateChoiceUI, 0);
     var wasPlaying = audioPlaying;
     audioPlaying = false;
     pausedForAudio = false;
@@ -131,6 +151,7 @@
   function playPage() {
     stopAudio();
     var token = playToken;
+    narrIdx = idx;
     if (HAS_VIDEO && grokNarrates(idx)) {
       // Grok Imagine voice: the video's own English voice, from the start, no separate mp3
       replayBtn.disabled = false;
@@ -338,20 +359,50 @@
   if (window.ResizeObserver) { try { new ResizeObserver(layoutVideo).observe(frame); } catch (e) {} }
 
   // ---------- navigation ----------
-  function show(i) {
+  function show(i, keepHistory) {
     i = Math.max(0, Math.min(pages.length - 1, i));
+    if (BRANCH && started && !keepHistory && i !== idx) hist.push(idx);
     idx = i;
+    if (BRANCH) updateChoiceUI();
     setTimeout(highlightVerb, 0);
     img.src = pages[idx].image;
     img.alt = BOOK.title + ' page ' + idx;
-    prevBtn.disabled = idx === 0;
-    nextBtn.disabled = idx === pages.length - 1;
+    prevBtn.disabled = BRANCH ? hist.length === 0 : idx === 0;
+    nextBtn.disabled = BRANCH ? (nextOf(idx) < 0 && !isChoice(idx)) : idx === pages.length - 1;
     updateDots();
     playPage();
     if (!(vid && videoNarrates(idx))) updateVideo(true);
   }
-  function goNext() { if (idx < pages.length - 1) { show(idx + 1); return true; } flashMsg('The End!\n故事結束！'); return false; }
-  function goPrev() { if (idx > 0) { show(idx - 1); return true; } return false; }
+  function goNext() {
+    if (BRANCH) {
+      if (isChoice(idx)) { promptChoice(); return false; }   // never pick a branch silently
+      var n = nextOf(idx);
+      if (n >= 0) { show(n); return true; }
+      flashMsg('The End!\n故事結束！'); return false;
+    }
+    if (idx < pages.length - 1) { show(idx + 1); return true; } flashMsg('The End!\n故事結束！'); return false;
+  }
+  function goPrev() {
+    if (BRANCH) {
+      if (!hist.length) return false;
+      show(hist.pop(), true); return true;
+    }
+    if (idx > 0) { show(idx - 1); return true; } return false;
+  }
+  function choose(k) {
+    if (!isChoice(idx)) return false;
+    var opt = pages[idx].choice[k];
+    var t = pageIndex(opt.to);
+    if (t < 0) return false;
+    flashMsg(opt.label + '!');
+    show(t);
+    return true;
+  }
+  function promptChoice() {
+    var c = pages[idx].choice;
+    flashMsg('Choose: ' + c[0].label + ' or ' + c[1].label + '?');
+    if (choiceBar) { choiceBar.classList.remove('nudge'); void choiceBar.offsetWidth; choiceBar.classList.add('nudge'); }
+  }
 
   prevBtn.addEventListener('click', function () { goPrev(); });
   nextBtn.addEventListener('click', function () { goNext(); });
@@ -391,6 +442,11 @@
     Array.prototype.forEach.call(document.querySelectorAll('.vbtn'), function (x) { x.classList.toggle('on', x.getAttribute('data-voice') === voice); });
   }
   markVoice();
+  // No Mama/Papa recordings for this book: hide those buttons instead of showing broken ones.
+  var HAS_RECORDED = pages.some(function (p) { return p.audio && (p.audio.female || p.audio.male); });
+  if (!HAS_RECORDED) {
+    Array.prototype.forEach.call(document.querySelectorAll('.vbtn[data-voice="female"], .vbtn[data-voice="male"]'), function (x) { x.hidden = true; x.style.display = 'none'; });
+  }
   // voice switch (Grok / Mama / Papa) re-reads the current page
   Array.prototype.forEach.call(document.querySelectorAll('.vbtn'), function (b) {
     b.addEventListener('click', function () {
@@ -479,10 +535,34 @@
     while ((m = re.exec(s)) !== null) { pos = m.index; word = m[0]; if (m[0].length === 0) re.lastIndex++; }
     return { pos: pos, word: word };
   }
+  // ---------- choices (branching book only) ----------
+  // Options of page i, each with a word-boundary pattern of accepted variants.
+  function choiceOptions(i) {
+    if (!BRANCH || !isChoice(i)) return [];
+    return pages[i].choice.map(function (o, k) {
+      if (!o.re) o.re = new RegExp('\\b(?:' + o.words + ')\\b', 'g');
+      return { k: k, opt: o, re: o.re };
+    });
+  }
+  function choiceIn(t, i) {
+    var hits = [];
+    choiceOptions(i).forEach(function (o) { var m = lastMatch(o.re, norm(t)); if (m.pos >= 0) hits.push({ k: o.k, pos: m.pos, word: m.word }); });
+    return hits;
+  }
+  // A transcript that repeats the narrator's question ("Should we ride the car, or the train?") is not an answer.
+  function looksLikeQuestion(t, i) {
+    if (/\b(?:should|shall|which)\b/.test(norm(t))) return true;
+    return choiceIn(t, i).length > 1;          // names both options: the question, not a choice
+  }
+
   // Classify one transcript: returns {cmd:'next'|'prev', word} or null.
   function classifyOne(t) {
     var s = norm(t);
     var b = lastMatch(BACK_RE, s), n = lastMatch(NEXT_RE, s);
+    if (BRANCH && b.pos < 0 && n.pos < 0 && isChoice(idx)) {
+      var hits = choiceIn(t, idx);
+      if (hits.length === 1 && !looksLikeQuestion(t, idx)) return { cmd: 'choice:' + hits[0].k, word: hits[0].word };
+    }
     var v = VERB_BOOK ? lastVerb(s) : { pos: -1 };
     if (b.pos < 0 && n.pos < 0 && v.pos < 0) return null;
     // the command word that comes last in the utterance wins
@@ -600,6 +680,12 @@
           continue;
         }
         if (!isNewForUtterance(i, r, alts[0])) { dbg('heard ' + heard + ' -> ' + c.cmd + ' (already acted on this utterance)'); if (r.isFinal) utt.final = true; continue; }
+        if (c.cmd.indexOf('choice:') === 0) {
+          // choices: never while this page's narration is playing, and only after its question has been spoken
+          if (audioPlaying || pausedForAudio) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page is reading)'); continue; }
+          if (questionDoneIdx !== idx) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (question not spoken yet)'); continue; }
+          if (audioEndedIdx === idx && Date.now() - audioEndedAt < CHOICE_TAIL_MS) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (tail echo)'); continue; }
+        }
         if (mode === 'turn' && (audioPlaying || pausedForAudio)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page is reading)'); continue; }
         if (mode === 'always' && audioPlaying && pageEchoes(c.cmd)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page text echo)'); continue; }
         if (c.cmd.indexOf('verb:') === 0 && c.page === idx && audioPlaying) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (same verb, page still reading)'); continue; }
@@ -733,6 +819,18 @@
       else show(v.page);
       return;
     }
+    if (BRANCH && cmd.indexOf('choice:') === 0) { choose(parseInt(cmd.slice(7), 10)); return; }
+    if (BRANCH && cmd === 'next') {
+      if (isChoice(idx)) { promptChoice(); if (mode === 'turn') scheduleRec(350); return; }
+      flashMsg('Next page!\n下一頁！');
+      goNext();
+      return;
+    }
+    if (BRANCH && cmd === 'prev') {
+      flashMsg('Previous page!\n上一頁！');
+      if (!goPrev()) show(idx, true);
+      return;
+    }
     if (cmd === 'next') {
       flashMsg('Next page!\n下一頁！');
       if (idx < pages.length - 1) show(idx + 1);
@@ -828,6 +926,51 @@
     document.body.classList.add('verbbook');
   }
 
+  // ---------- choice buttons (branching book only) ----------
+  var choiceBar = null, choiceBtns = [];
+  function layoutChoices() {
+    if (!choiceBar || choiceBar.hidden) return;
+    // sit along the bottom of the illustration, just above the text band, so the sentence stays readable
+    var split = HAS_VIDEO ? VIDEO_SPLIT : 1;
+    choiceBar.style.left = img.offsetLeft + 'px';
+    choiceBar.style.width = img.offsetWidth + 'px';
+    choiceBar.style.bottom = (frame.offsetHeight - img.offsetTop - img.offsetHeight * split) + 'px';
+  }
+  function updateChoiceUI() {
+    if (!choiceBar) return;
+    var on = started && isChoice(idx);
+    choiceBar.hidden = !on;
+    choiceBtns.forEach(function (b) { b.remove(); });
+    choiceBtns = [];
+    if (!on) { document.body.classList.remove('choosing'); return; }
+    document.body.classList.add('choosing');
+    pages[idx].choice.forEach(function (o, k) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'choiceBtn choice' + k; b.setAttribute('data-choice', String(k));
+      if (o.emoji) { var e = document.createElement('span'); e.className = 'ce'; e.textContent = o.emoji; b.appendChild(e); }
+      var l = document.createElement('span'); l.className = 'cl'; l.textContent = o.label; b.appendChild(l);
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); if (!started) return; dbg('choice button: ' + o.label); choose(k); });
+      choiceBar.appendChild(b);
+      choiceBtns.push(b);
+    });
+    layoutChoices();
+  }
+  if (BRANCH) {
+    choiceBar = document.createElement('div');
+    choiceBar.id = 'choiceBar';
+    choiceBar.hidden = true;
+    choiceBar.setAttribute('role', 'group');
+    choiceBar.setAttribute('aria-label', 'Choose');
+    // a swipe that starts on a button must not turn the page
+    choiceBar.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+    choiceBar.addEventListener('touchend', function (e) { e.stopPropagation(); }, { passive: true });
+    frame.appendChild(choiceBar);
+    img.addEventListener('load', function () { setTimeout(layoutChoices, 0); });
+    window.addEventListener('resize', layoutChoices);
+    if (window.ResizeObserver) { try { new ResizeObserver(layoutChoices).observe(frame); } catch (e) {} }
+    document.body.classList.add('branchbook');
+  }
+
   // ---------- start ----------
   $('startBtn').addEventListener('click', function () {
     started = true;
@@ -869,6 +1012,10 @@
     verbs: VERBS.map(function (v) { return v.verb; }),
     video: vid,
     command: handleCommand,
+    branch: BRANCH,
+    history: function () { return hist.slice(); },
+    questionDone: function () { return questionDoneIdx === idx; },
+    pageId: function () { return pages[idx].id || String(idx); },
     player: player
   };
 })();

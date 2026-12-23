@@ -1,5 +1,6 @@
 // Books on the shelf, newest first. To add a book, add one entry here.
 window.BOOKSHELF = [
+  { title: "The Vehicle Trip", titleZh: "", cover: "books/the-vehicle-trip/img/page00.webp", href: "books/the-vehicle-trip/" },
   { title: "What Can Momo Do?", titleZh: "茉茉會做什麼？", cover: "books/what-can-momo-do/img/page00.webp", href: "books/what-can-momo-do/" },
   { title: "Please and Thank You", titleZh: "請和謝謝", cover: "books/please-and-thank-you/img/page00.webp", href: "books/please-and-thank-you/" },
   { title: "Little Rocket Goes Around the World", titleZh: "小火箭繞地球", cover: "books/little-rocket/img/page00.webp", href: "books/little-rocket/" },
