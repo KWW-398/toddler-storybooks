@@ -243,6 +243,7 @@
   // ...and the <video> element itself may carry the sound (not on iOS, where Web Audio plays it).
   function videoNarrates(i) { return grokNarrates(i) && !useWA; }
   var vidAudioMissing = {};      // videos without an audio track
+  var HOLD = BOOK.holdAndContinue === true;
   var grokWA = false;            // iOS: narration is the video's audio played through Web Audio
   if (HAS_VIDEO) {
     vid = document.createElement('video');
@@ -253,6 +254,38 @@
     vid.setAttribute('disablepictureinpicture', ''); vid.setAttribute('disableremoteplayback', '');
     vid.setAttribute('aria-hidden', 'true');
     vid.loop = true;
+    // Hold-and-continue (only books with "holdAndContinue": true, e.g. The Vehicle Trip): a page marked
+    // "hold": true plays its video once, keeps showing its last frame, and then continues by itself to
+    // its "next" page, which begins on that same picture. Other books and pages keep looping.
+    var HOLD_MS = 800;              // how long the final frame is held before continuing
+    var holdTimer = null;
+    var holdGen = 0;               // invalidates pending continues when the page changes or restarts
+    var holdVideoDone = false;     // this page's video has reached its end (in the current play)
+    var holdNarrDone = false;      // this page's narration has finished (video sound, Web Audio, or mp3)
+    var holdFailed = false;        // this page's video failed: never continue by itself
+    var holdPage = function (i) {
+      var p = pages[i];
+      return HOLD && !!p && p.hold === true && !isChoice(i) && nextOf(i) >= 0;
+    }
+    var cancelHold = function () { holdGen++; if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }
+    var resetHold = function () { cancelHold(); holdVideoDone = false; holdNarrDone = false; holdFailed = false; }
+    var maybeHoldContinue = function () {
+      if (!holdPage(idx) || holdTimer || holdFailed) return;
+      if (!holdVideoDone || !holdNarrDone) return;
+      if (!vid || vid.hidden || vidShown !== idx || !vid.classList.contains('show')) return;   // video never played
+      if (document.hidden) return;
+      var gen = holdGen, from = idx;
+      dbg('video: ended, holding last frame before continuing');
+      holdTimer = setTimeout(function () {
+        holdTimer = null;
+        if (gen !== holdGen || idx !== from || document.hidden || !holdPage(idx)) return;
+        if (!vid.ended || vidShown !== idx) return;         // replayed meanwhile
+        var n = nextOf(idx);
+        if (n < 0) return;
+        dbg('video: continuing to ' + (pages[n].id || n));
+        show(n);
+      }, HOLD_MS);
+    }
     vid.preload = 'auto';
     vid.playsInline = true;
     vid.hidden = true;
@@ -262,6 +295,7 @@
       dbg('video: error, showing still image');
       if (src) vidFailed[src] = true;
       var wasNarration = vidSound && audioPlaying;
+      if (HOLD) { holdFailed = true; cancelHold(); }
       hideVideo();
       if (wasNarration) { vidSound = false; playPageAudioOnly(); }   // still image + Mama mp3
     });
@@ -274,7 +308,14 @@
       }
       vidLastT = t;
     });
-    vid.addEventListener('ended', function () { if (vidSound) videoNarrationEnded(); });
+    vid.addEventListener('ended', function () {
+      if (vidSound) videoNarrationEnded();
+      if (HOLD && holdPage(idx) && vidShown === idx) { holdVideoDone = true; if (useWA || !grokNarrates(idx)) holdNarrDone = holdNarrDone || !audioPlaying; maybeHoldContinue(); }
+    });
+    // replay / seek back to the start on a held page: a new play, so forget the earlier end
+    vid.addEventListener('seeked', function () {
+      if (HOLD && holdPage(idx) && vid.currentTime < 0.5 && !vid.ended) { holdVideoDone = false; cancelHold(); }
+    });
     // some browsers pause video when the tab changes; resume quietly
     vid.addEventListener('pause', function () {
       if (!vidIntentionalPause && !vid.hidden && !document.hidden && vidShown === idx && !vid.ended) {
@@ -286,6 +327,15 @@
   function videoNarrationEnded() {
     if (!vidSound) return;
     audioFinished(vidNarrToken);
+  }
+  if (HOLD) {
+    // narration finished (any path): remember it for hold-and-continue pages
+    var audioFinishedBase = audioFinished;
+    audioFinished = function (token) {
+      var cur = token === playToken && narrIdx === idx;
+      audioFinishedBase(token);
+      if (cur && holdPage(idx)) { holdNarrDone = true; if (!vid.loop && vid.ended && vidShown === idx) holdVideoDone = true; maybeHoldContinue(); }
+    };
   }
   function layoutVideo() {
     if (!vid || vid.hidden) return;
@@ -320,6 +370,11 @@
     layoutVideo();
     vidSound = videoNarrates(idx);
     if (vidSound) vidNarrToken = narrToken;
+    if (HOLD) {
+      if (restart || !same) resetHold();
+      vid.loop = !holdPage(idx);
+      if (vid.loop) vid.setAttribute('loop', ''); else vid.removeAttribute('loop');
+    }
     if (!same) {
       vidToken++;
       vid.classList.remove('show');
@@ -361,6 +416,7 @@
   // ---------- navigation ----------
   function show(i, keepHistory) {
     i = Math.max(0, Math.min(pages.length - 1, i));
+    if (HOLD) resetHold();
     if (BRANCH && started && !keepHistory && i !== idx) hist.push(idx);
     idx = i;
     if (BRANCH) updateChoiceUI();
@@ -406,7 +462,7 @@
 
   prevBtn.addEventListener('click', function () { goPrev(); });
   nextBtn.addEventListener('click', function () { goNext(); });
-  replayBtn.addEventListener('click', function () { playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); });
+  replayBtn.addEventListener('click', function () { if (HOLD) resetHold(); playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); });
 
   document.addEventListener('keydown', function (e) {
     if (!started) return;
@@ -889,7 +945,8 @@
       if (audioPlaying && !player.paused) { pausedByHide = true; try { player.pause(); } catch (e) {} }
     } else {
       if (actx && actx.state !== 'running' && actx.resume) { try { actx.resume(); } catch (e) {} }
-      if (vid && !vid.hidden) { var vp = vid.play(); if (vp && vp.catch) vp.catch(function () {}); }
+      if (vid && !vid.hidden && !(HOLD && holdPage(idx) && vid.ended)) { var vp = vid.play(); if (vp && vp.catch) vp.catch(function () {}); }
+      if (HOLD && !document.hidden) maybeHoldContinue();
       if (pausedByHide) { pausedByHide = false; var p = player.play(); if (p && p.catch) p.catch(function () { audioFinished(playToken); }); }
       if (mode === 'always') scheduleRec(300);
       else if (mode === 'turn' && !audioPlaying) { pausedForAudio = false; scheduleRec(400); }
