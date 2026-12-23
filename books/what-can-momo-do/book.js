@@ -6,16 +6,16 @@ window.BOOK = {
   titleZh: "茉茉會做什麼？",
   pages: [
     { text: "What can Momo do? Say a word, and Momo will do it!", image: "img/page00.webp", audio: { female: "audio/female/page00.mp3", male: "audio/male/page00.mp3" } },
-    { verb: "jump", text: "Momo is jumping!", image: "img/page01.webp", audio: { female: "audio/female/page01.mp3", male: "audio/male/page01.mp3" } },
-    { verb: "sit", text: "Momo is sitting down.", image: "img/page02.webp", audio: { female: "audio/female/page02.mp3", male: "audio/male/page02.mp3" } },
-    { verb: "eat", text: "Momo is eating.", image: "img/page03.webp", audio: { female: "audio/female/page03.mp3", male: "audio/male/page03.mp3" } },
-    { verb: "sleep", text: "Momo is sleeping.", image: "img/page04.webp", audio: { female: "audio/female/page04.mp3", male: "audio/male/page04.mp3" } },
-    { verb: "run", text: "Momo is running.", image: "img/page05.webp", audio: { female: "audio/female/page05.mp3", male: "audio/male/page05.mp3" } },
-    { verb: "clap", text: "Momo is clapping.", image: "img/page06.webp", audio: { female: "audio/female/page06.mp3", male: "audio/male/page06.mp3" } },
-    { verb: "wave", text: "Momo is waving.", image: "img/page07.webp", audio: { female: "audio/female/page07.mp3", male: "audio/male/page07.mp3" } },
-    { verb: "drink", text: "Momo is drinking.", image: "img/page08.webp", audio: { female: "audio/female/page08.mp3", male: "audio/male/page08.mp3" } },
-    { verb: "hug", text: "Momo is giving a hug.", image: "img/page09.webp", audio: { female: "audio/female/page09.mp3", male: "audio/male/page09.mp3" } },
-    { verb: "dance", text: "Momo is dancing.", image: "img/page10.webp", audio: { female: "audio/female/page10.mp3", male: "audio/male/page10.mp3" } }
+    { verb: "jump", video: "video/jump.mp4", text: "Momo is jumping!", image: "img/page01.webp", audio: { female: "audio/female/page01.mp3", male: "audio/male/page01.mp3" } },
+    { verb: "sit", video: "video/sit.mp4", text: "Momo is sitting down.", image: "img/page02.webp", audio: { female: "audio/female/page02.mp3", male: "audio/male/page02.mp3" } },
+    { verb: "eat", video: "video/eat.mp4", text: "Momo is eating.", image: "img/page03.webp", audio: { female: "audio/female/page03.mp3", male: "audio/male/page03.mp3" } },
+    { verb: "sleep", video: "video/sleep.mp4", text: "Momo is sleeping.", image: "img/page04.webp", audio: { female: "audio/female/page04.mp3", male: "audio/male/page04.mp3" } },
+    { verb: "run", video: "video/run.mp4", text: "Momo is running.", image: "img/page05.webp", audio: { female: "audio/female/page05.mp3", male: "audio/male/page05.mp3" } },
+    { verb: "clap", video: "video/clap.mp4", text: "Momo is clapping.", image: "img/page06.webp", audio: { female: "audio/female/page06.mp3", male: "audio/male/page06.mp3" } },
+    { verb: "wave", video: "video/wave.mp4", text: "Momo is waving.", image: "img/page07.webp", audio: { female: "audio/female/page07.mp3", male: "audio/male/page07.mp3" } },
+    { verb: "drink", video: "video/drink.mp4", text: "Momo is drinking.", image: "img/page08.webp", audio: { female: "audio/female/page08.mp3", male: "audio/male/page08.mp3" } },
+    { verb: "hug", video: "video/hug.mp4", text: "Momo is giving a hug.", image: "img/page09.webp", audio: { female: "audio/female/page09.mp3", male: "audio/male/page09.mp3" } },
+    { verb: "dance", video: "video/dance.mp4", text: "Momo is dancing.", image: "img/page10.webp", audio: { female: "audio/female/page10.mp3", male: "audio/male/page10.mp3" } }
   ],
   verbs: [
     { verb: "jump", page: 1, zh: "跳" },

@@ -25,7 +25,7 @@
   $('startCover').alt = BOOK.title;
 
   var idx = 0;
-  var voice = 'female';      // Mama by default
+  var voice = 'female';      // Mama by default (video book: Grok Imagine voice, set below)
   var started = false;
   var audioPlaying = false;  // page narration is playing (or about to play)
   var playToken = 0;         // increments on every stop/play so stale events are ignored
@@ -105,6 +105,7 @@
   function audioFor(i) {
     var a = pages[i].audio;
     if (!a) return null;
+    if (voice === 'grok') return a.female || a.male || null;
     return a[voice] || a.female || a.male || null;
   }
 
@@ -113,6 +114,7 @@
     audioPlaying = false;
     stopWA();
     try { player.pause(); } catch (e) {}
+    if (typeof stopVideoSound === 'function') stopVideoSound();
   }
 
   // Narration of the current page finished, failed, or the page has none: listen again.
@@ -127,6 +129,27 @@
   }
 
   function playPage() {
+    stopAudio();
+    var token = playToken;
+    if (HAS_VIDEO && grokNarrates(idx)) {
+      // Grok Imagine voice: the video's own English voice, from the start, no separate mp3
+      replayBtn.disabled = false;
+      audioPlaying = true;
+      if (mode === 'turn') pauseRecForAudio();
+      updateListen();
+      if (useWA) {
+        grokWA = true;
+        updateVideo(true);
+        playWA(videoSrcFor(idx), token);     // decodeAudioData reads the mp4's audio track
+      } else {
+        updateVideo(true, token);
+      }
+      return;
+    }
+    grokWA = false;
+    playPageAudioOnly();
+  }
+  function playPageAudioOnly() {
     stopAudio();
     var token = playToken;
     var src = audioFor(idx);
@@ -159,6 +182,161 @@
     });
   }
 
+  // ---------- verb videos (only pages that define "video") ----------
+  // The page image is the full page with the cream text band baked in. The video is laid over the
+  // illustration area only (top 1080/1410 of the page), so the bilingual text band stays visible.
+  // Each verb video (page.video = "video/jump.mp4") keeps Grok Imagine's own English voice track.
+  // Voice choice on this book: "Grok Imagine voice" (default), Mama, Papa.
+  // Grok voice, desktop/Android: the video plays with its own sound; the separate page mp3 is NOT played.
+  //   The picture loops, but the video is muted after its first pass so the sentence is said once.
+  // Grok voice, iPhone/iPad: a <video> playing sound takes over the audio session and breaks speech
+  //   recognition, so the video stays muted and the video file's own audio track is decoded and played
+  //   through Web Audio (the same path the iOS narration fix uses).
+  // Mama / Papa: the video plays muted and the existing edge-tts mp3 for that voice plays as before.
+  // Until the video is actually playing, and whenever it fails, the still page image shows through.
+  function videoSrcFor(i) {
+    var v = pages[i] && pages[i].video;
+    if (!v) return null;
+    if (typeof v === 'string') return v;
+    return v.src || v.grok || null;
+  }
+  var HAS_VIDEO = pages.some(function (p) { return !!p.video; });
+  var VIDEO_SPLIT = typeof BOOK.videoSplit === 'number' ? BOOK.videoSplit : 1080 / 1410;
+  var vid = null, vidShown = -1, vidToken = 0;
+  var vidSound = false;          // the current video is the narration source (not iOS)
+  var vidVoice = null;           // voice the current video file belongs to
+  var vidFailed = {};            // video urls that failed to load: fall back to still + mp3
+  var vidLastT = 0;
+  var vidNarrToken = 0;
+  var vidIntentionalPause = false;
+  function pauseVideoQuietly() {
+    vidIntentionalPause = true;
+    try { vid.pause(); } catch (e) {}
+    setTimeout(function () { vidIntentionalPause = false; }, 0);
+  }
+  // Grok voice chosen and this page has a usable video: the video's own voice is the narration.
+  function grokNarrates(i) {
+    var src = videoSrcFor(i);
+    return voice === 'grok' && !!src && !vidFailed[src] && !vidAudioMissing[src];
+  }
+  // ...and the <video> element itself may carry the sound (not on iOS, where Web Audio plays it).
+  function videoNarrates(i) { return grokNarrates(i) && !useWA; }
+  var vidAudioMissing = {};      // videos without an audio track
+  var grokWA = false;            // iOS: narration is the video's audio played through Web Audio
+  if (HAS_VIDEO) {
+    vid = document.createElement('video');
+    vid.id = 'pageVideo';
+    vid.muted = true; vid.defaultMuted = true;
+    vid.setAttribute('muted', '');
+    vid.setAttribute('playsinline', ''); vid.setAttribute('webkit-playsinline', '');
+    vid.setAttribute('disablepictureinpicture', ''); vid.setAttribute('disableremoteplayback', '');
+    vid.setAttribute('aria-hidden', 'true');
+    vid.loop = true;
+    vid.preload = 'auto';
+    vid.playsInline = true;
+    vid.hidden = true;
+    vid.addEventListener('playing', function () { vid.classList.add('show'); layoutVideo(); });
+    vid.addEventListener('error', function () {
+      var src = vid.getAttribute('data-src');
+      dbg('video: error, showing still image');
+      if (src) vidFailed[src] = true;
+      var wasNarration = vidSound && audioPlaying;
+      hideVideo();
+      if (wasNarration) { vidSound = false; playPageAudioOnly(); }   // still image + Mama mp3
+    });
+    // the loop point: after the first pass the picture keeps looping silently
+    vid.addEventListener('timeupdate', function () {
+      var t = vid.currentTime;
+      if (t + 0.25 < vidLastT) {                     // wrapped around to the start: loop silently
+        if (!vid.muted) { vid.muted = true; dbg('video: loop, muted after first pass'); }
+        videoNarrationEnded();
+      }
+      vidLastT = t;
+    });
+    vid.addEventListener('ended', function () { if (vidSound) videoNarrationEnded(); });
+    // some browsers pause video when the tab changes; resume quietly
+    vid.addEventListener('pause', function () {
+      if (!vidIntentionalPause && !vid.hidden && !document.hidden && vidShown === idx && !vid.ended) {
+        var p = vid.play(); if (p && p.catch) p.catch(function () {});
+      }
+    });
+    frame.insertBefore(vid, img.nextSibling);   // before the listening badge, flash and debug overlays
+  }
+  function videoNarrationEnded() {
+    if (!vidSound) return;
+    audioFinished(vidNarrToken);
+  }
+  function layoutVideo() {
+    if (!vid || vid.hidden) return;
+    var iw = img.offsetWidth, ih = img.offsetHeight;
+    if (!iw || !ih) return;
+    vid.style.left = img.offsetLeft + 'px';
+    vid.style.top = img.offsetTop + 'px';
+    vid.style.width = iw + 'px';
+    vid.style.height = (ih * VIDEO_SPLIT) + 'px';
+    var r = Math.min(14, iw * 0.01 + 6);
+    vid.style.borderRadius = r + 'px ' + r + 'px 0 0';
+  }
+  function hideVideo() {
+    if (!vid) return;
+    vidToken++;
+    vid.classList.remove('show');
+    pauseVideoQuietly();
+    vid.hidden = true;
+    vidShown = -1;
+  }
+  function stopVideoSound() {
+    if (vid && vidSound) { try { vid.muted = true; } catch (e) {} pauseVideoQuietly(); }
+  }
+  // restart=true: start from the beginning (page shown or replayed). narrToken: playToken of this narration.
+  function updateVideo(restart, narrToken) {
+    if (!vid) return;
+    var src = videoSrcFor(idx);
+    if (!src || vidFailed[src]) { hideVideo(); vidSound = false; return; }
+    var same = vidShown === idx && vid.getAttribute('data-src') === src;
+    vidShown = idx;
+    vid.hidden = false;
+    layoutVideo();
+    vidSound = videoNarrates(idx);
+    if (vidSound) vidNarrToken = narrToken;
+    if (!same) {
+      vidToken++;
+      vid.classList.remove('show');
+      vid.setAttribute('data-src', src);
+      vidVoice = voice;
+      vid.src = src;
+      try { vid.load(); } catch (e) {}
+    } else if (restart) {
+      try { vid.currentTime = 0; } catch (e) {}
+    }
+    vidLastT = 0;
+    vid.muted = !vidSound;
+    if (!vidSound) vid.setAttribute('muted', ''); else vid.removeAttribute('muted');
+    var token = vidToken, want = idx;
+    var p;
+    try { p = vid.play(); } catch (e) { p = null; dbg('video: play() threw ' + e); }
+    if (p && p.then) {
+      p.then(function () { if (token === vidToken) dbg('video: playing ' + src + (vidSound ? ' with sound' : ' muted')); },
+             function (e) {
+               if (token !== vidToken || want !== idx) return;
+               dbg('video: play() rejected ' + (e && e.name));
+               if (vidSound) {
+                 // sound not allowed: show the video muted and speak with the separate mp3 instead
+                 vidSound = false;
+                 vid.muted = true; vid.setAttribute('muted', '');
+                 var q = vid.play(); if (q && q.catch) q.catch(function () { vid.classList.remove('show'); });
+                 playPageAudioOnly();
+               } else {
+                 vid.classList.remove('show');
+               }
+             });
+    }
+  }
+  img.addEventListener('load', layoutVideo);
+  window.addEventListener('resize', layoutVideo);
+  window.addEventListener('orientationchange', function () { setTimeout(layoutVideo, 300); });
+  if (window.ResizeObserver) { try { new ResizeObserver(layoutVideo).observe(frame); } catch (e) {} }
+
   // ---------- navigation ----------
   function show(i) {
     i = Math.max(0, Math.min(pages.length - 1, i));
@@ -170,13 +348,14 @@
     nextBtn.disabled = idx === pages.length - 1;
     updateDots();
     playPage();
+    if (!(vid && videoNarrates(idx))) updateVideo(true);
   }
   function goNext() { if (idx < pages.length - 1) { show(idx + 1); return true; } flashMsg('The End!\n故事結束！'); return false; }
   function goPrev() { if (idx > 0) { show(idx - 1); return true; } return false; }
 
   prevBtn.addEventListener('click', function () { goPrev(); });
   nextBtn.addEventListener('click', function () { goNext(); });
-  replayBtn.addEventListener('click', function () { playPage(); });
+  replayBtn.addEventListener('click', function () { playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); });
 
   document.addEventListener('keydown', function (e) {
     if (!started) return;
@@ -199,12 +378,26 @@
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) { if (dx < 0) goNext(); else goPrev(); }
   }, { passive: true });
 
-  // voice switch (Mama / Papa) re-reads the current page
+  // video book: add "Grok Imagine voice" and make it the default
+  if (HAS_VIDEO) {
+    var vb = document.createElement('button');
+    vb.className = 'vbtn'; vb.type = 'button'; vb.setAttribute('data-voice', 'grok');
+    vb.textContent = 'Grok voice 影片原音';
+    var vbox = $('voices');
+    vbox.insertBefore(vb, vbox.firstChild);
+    voice = 'grok';
+  }
+  function markVoice() {
+    Array.prototype.forEach.call(document.querySelectorAll('.vbtn'), function (x) { x.classList.toggle('on', x.getAttribute('data-voice') === voice); });
+  }
+  markVoice();
+  // voice switch (Grok / Mama / Papa) re-reads the current page
   Array.prototype.forEach.call(document.querySelectorAll('.vbtn'), function (b) {
     b.addEventListener('click', function () {
       voice = b.getAttribute('data-voice');
-      Array.prototype.forEach.call(document.querySelectorAll('.vbtn'), function (x) { x.classList.toggle('on', x === b); });
-      if (started) playPage();
+      markVoice();
+      dbg('voice -> ' + voice);
+      if (started) { playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); }
     });
   });
 
@@ -536,7 +729,7 @@
       var v = verbByName(cmd.slice(5));
       if (!v) return;
       flashMsg(v.verb.charAt(0).toUpperCase() + v.verb.slice(1) + '!\n' + v.zh);
-      if (idx === v.page) playPage();   // same verb again: say the sentence again
+      if (idx === v.page) { playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); }   // same verb again: say the sentence again
       else show(v.page);
       return;
     }
@@ -594,9 +787,11 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       stopRec();
+      if (vid && !vid.hidden) pauseVideoQuietly();
       if (audioPlaying && !player.paused) { pausedByHide = true; try { player.pause(); } catch (e) {} }
     } else {
       if (actx && actx.state !== 'running' && actx.resume) { try { actx.resume(); } catch (e) {} }
+      if (vid && !vid.hidden) { var vp = vid.play(); if (vp && vp.catch) vp.catch(function () {}); }
       if (pausedByHide) { pausedByHide = false; var p = player.play(); if (p && p.catch) p.catch(function () { audioFinished(playToken); }); }
       if (mode === 'always') scheduleRec(300);
       else if (mode === 'turn' && !audioPlaying) { pausedForAudio = false; scheduleRec(400); }
@@ -672,6 +867,7 @@
     pageEchoes: pageEchoes,
     verbBook: VERB_BOOK,
     verbs: VERBS.map(function (v) { return v.verb; }),
+    video: vid,
     command: handleCommand,
     player: player
   };
