@@ -30,6 +30,8 @@
   var audioPlaying = false;  // page narration is playing (or about to play)
   var playToken = 0;         // increments on every stop/play so stale events are ignored
   var pausedByHide = false;
+  var audioEndedAt = 0;      // when the current page's narration last finished
+  var audioEndedIdx = -1;
 
   // Voice modes: 'off', 'turn' (listen after each page is read), 'always' (listen all the time)
   var mode = 'off';
@@ -116,8 +118,10 @@
   // Narration of the current page finished, failed, or the page has none: listen again.
   function audioFinished(token) {
     if (token !== playToken) return;
+    var wasPlaying = audioPlaying;
     audioPlaying = false;
     pausedForAudio = false;
+    if (wasPlaying) { audioEndedAt = Date.now(); audioEndedIdx = idx; }
     updateListen();
     if (mode === 'turn') scheduleRec(350);
   }
@@ -159,6 +163,7 @@
   function show(i) {
     i = Math.max(0, Math.min(pages.length - 1, i));
     idx = i;
+    setTimeout(highlightVerb, 0);
     img.src = pages[idx].image;
     img.alt = BOOK.title + ' page ' + idx;
     prevBtn.disabled = idx === 0;
@@ -226,6 +231,44 @@
     debugEl.textContent = debugLines.join('\n');
   }
 
+  // ---------- verb commands (only for books that define BOOK.verbs) ----------
+  // Each verb: page index, button labels, and a lenient pattern of toddler forms + common mishearings.
+  var VERB_FORMS = {
+    jump:  'jump|jumps|jumped|jumping|jumpy|jamp|jump up',
+    sit:   'sit|sits|sat|sitting|sit down|sits down|sitting down|seat|set down|sitdown',
+    eat:   'eat|eats|ate|eaten|eating|eat up|eating up',
+    sleep: 'sleep|sleeps|slept|sleeping|sleepy|asleep|go to sleep|going to sleep',
+    run:   'run|runs|ran|running|run run',
+    clap:  'clap|claps|clapped|clapping|clap hands|clapping hands|klap',
+    wave:  'wave|waves|waved|waving|wave bye|bye bye wave|waive|waiving',
+    drink: 'drink|drinks|drank|drinking|drink water|drinking water',
+    hug:   'hug|hugs|hugged|hugging|huggy|hog|give a hug|giving a hug',
+    dance: 'dance|dances|danced|dancing|dancy|dense'
+  };
+  var VERBS = [];
+  if (BOOK.verbs && BOOK.verbs.length) {
+    BOOK.verbs.forEach(function (v) {
+      var forms = v.forms || VERB_FORMS[v.verb];
+      if (!forms || typeof v.page !== 'number') return;
+      VERBS.push({ verb: v.verb, page: v.page, zh: v.zh || '', re: new RegExp('\\b(?:' + forms + ')\\b', 'g') });
+    });
+  }
+  var VERB_BOOK = VERBS.length > 0;
+  function verbByName(name) {
+    for (var i = 0; i < VERBS.length; i++) if (VERBS[i].verb === name) return VERBS[i];
+    return null;
+  }
+  // Last verb mentioned in a normalized transcript (later words win, as for next/back).
+  function lastVerb(s) {
+    var best = { pos: -1, word: null, verb: null };
+    for (var i = 0; i < VERBS.length; i++) {
+      var m = lastMatch(VERBS[i].re, s);
+      if (m.pos > best.pos) best = { pos: m.pos, word: m.word, verb: VERBS[i] };
+    }
+    return best;
+  }
+  function textHasVerb(txt, v) { return !!txt && lastMatch(v.re, norm(txt)).pos >= 0; }
+
   // ---------- command matching ----------
   // Lenient, word-boundary patterns, including common mishearings.
   var BACK_RE = /\b(?:previous(?:ly)?|previews?|privious|pervious|prev|free views|previous page|go back|goes back|come back|back|backs|bag|bags|bak|bac|buck|pack|black|before|last page|page before)\b/g;
@@ -247,7 +290,10 @@
   function classifyOne(t) {
     var s = norm(t);
     var b = lastMatch(BACK_RE, s), n = lastMatch(NEXT_RE, s);
-    if (b.pos < 0 && n.pos < 0) return null;
+    var v = VERB_BOOK ? lastVerb(s) : { pos: -1 };
+    if (b.pos < 0 && n.pos < 0 && v.pos < 0) return null;
+    // the command word that comes last in the utterance wins
+    if (v.pos >= 0 && v.pos > b.pos && v.pos > n.pos) return { cmd: 'verb:' + v.verb.verb, word: v.word, verb: v.verb.verb, page: v.verb.page };
     if (b.pos >= 0 && b.pos >= n.pos) return { cmd: 'prev', word: b.word };
     return { cmd: 'next', word: n.word };
   }
@@ -265,6 +311,12 @@
   function pageEchoes(cmd) {
     var txt = pages[idx].text;
     if (!txt) return false;
+    if (cmd.indexOf('verb:') === 0) {
+      var v = verbByName(cmd.slice(5));
+      // the shown verb's own narration ("Momo is jumping!") must not retrigger it,
+      // nor any verb that the current page's sentence happens to say
+      return !!v && (v.page === idx || textHasVerb(txt, v));
+    }
     var s = norm(txt);
     return lastMatch(cmd === 'prev' ? BACK_RE : NEXT_RE, s).pos >= 0;
   }
@@ -296,11 +348,11 @@
     var reading = mode === 'turn' && (audioPlaying || pausedForAudio);
     listen.classList.toggle('reading', !!reading);
     if (mode === 'always') {
-      listenText.textContent = recRunning || recStarting ? 'Always listening · 一直聽 · say “next” or “back”'
+      listenText.textContent = recRunning || recStarting ? (VERB_BOOK ? 'Always listening · 一直聽 · say a verb, “next” or “back”' : 'Always listening · 一直聽 · say “next” or “back”')
         : 'Always listening · 一直聽 · reconnecting…';
     } else {
       listenText.textContent = reading ? 'Listening after the story… 讀完再說'
-        : (recRunning ? 'Listening… 請說 “next page” / “back”' : 'Getting ready… 準備中');
+        : (recRunning ? (VERB_BOOK ? 'Listening… 請說動作 / “next” / “back”' : 'Listening… 請說 “next page” / “back”') : 'Getting ready… 準備中');
     }
     micBtn.classList.toggle('on', mode === 'turn');
     micBtn.setAttribute('aria-pressed', mode === 'turn' ? 'true' : 'false');
@@ -357,6 +409,9 @@
         if (!isNewForUtterance(i, r, alts[0])) { dbg('heard ' + heard + ' -> ' + c.cmd + ' (already acted on this utterance)'); if (r.isFinal) utt.final = true; continue; }
         if (mode === 'turn' && (audioPlaying || pausedForAudio)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page is reading)'); continue; }
         if (mode === 'always' && audioPlaying && pageEchoes(c.cmd)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page text echo)'); continue; }
+        if (c.cmd.indexOf('verb:') === 0 && c.page === idx && audioPlaying) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (same verb, page still reading)'); continue; }
+        // tail echo: the recognizer can deliver the end of the narration just after playback stopped
+        if (mode === 'always' && c.cmd.indexOf('verb:') === 0 && c.page === idx && audioEndedIdx === idx && Date.now() - audioEndedAt < 1000) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (tail echo)'); continue; }
         var now = Date.now();
         // Debounce only repeats of the SAME command, so "back" right after "next" always works.
         if (lastAct.cmd === c.cmd && now - lastAct.time < debounceMs()) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (debounce)'); continue; }
@@ -477,6 +532,14 @@
     lastAct = { cmd: cmd, time: Date.now() };
     if (mode === 'turn') stopRec();   // drop buffered results; restarts after the new page is read
     // in always mode recognition keeps running; resultIndex tracking prevents a second fire
+    if (cmd.indexOf('verb:') === 0) {
+      var v = verbByName(cmd.slice(5));
+      if (!v) return;
+      flashMsg(v.verb.charAt(0).toUpperCase() + v.verb.slice(1) + '!\n' + v.zh);
+      if (idx === v.page) playPage();   // same verb again: say the sentence again
+      else show(v.page);
+      return;
+    }
     if (cmd === 'next') {
       flashMsg('Next page!\n下一頁！');
       if (idx < pages.length - 1) show(idx + 1);
@@ -540,6 +603,36 @@
     }
   });
 
+  // ---------- verb buttons (verb book only): a parent can tap a verb if the mic fails ----------
+  var verbBar = null, verbBtns = {};
+  function highlightVerb() {
+    if (!verbBar) return;
+    VERBS.forEach(function (v) { verbBtns[v.verb].classList.toggle('on', v.page === idx); });
+  }
+  if (VERB_BOOK) {
+    verbBar = document.createElement('div');
+    verbBar.id = 'verbBar';
+    verbBar.setAttribute('role', 'group');
+    verbBar.setAttribute('aria-label', 'Verbs 動作');
+    VERBS.forEach(function (v) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'verbBtn'; b.setAttribute('data-verb', v.verb);
+      var e = document.createElement('span'); e.className = 've'; e.textContent = v.verb;
+      var z = document.createElement('span'); z.className = 'vz'; z.textContent = v.zh;
+      b.appendChild(e); b.appendChild(z);
+      b.addEventListener('click', function () {
+        if (!started) return;
+        dbg('verb button: ' + v.verb);
+        lastAct = { cmd: 'verb:' + v.verb, time: Date.now() };
+        handleCommand('verb:' + v.verb);
+      });
+      verbBtns[v.verb] = b;
+      verbBar.appendChild(b);
+    });
+    $('reader').insertBefore(verbBar, $('bottombar'));
+    document.body.classList.add('verbbook');
+  }
+
   // ---------- start ----------
   $('startBtn').addEventListener('click', function () {
     started = true;
@@ -577,6 +670,8 @@
     classify: classify,
     classifyAlts: classifyAlts,
     pageEchoes: pageEchoes,
+    verbBook: VERB_BOOK,
+    verbs: VERBS.map(function (v) { return v.verb; }),
     command: handleCommand,
     player: player
   };

@@ -1,0 +1,32 @@
+// Data for this book. Paths are relative to this folder.
+// "verbs" turns on the verb commands and the verb buttons in the shared reader (this book only).
+window.BOOK = {
+  id: "what-can-momo-do",
+  title: "What Can Momo Do?",
+  titleZh: "茉茉會做什麼？",
+  pages: [
+    { text: "What can Momo do? Say a word, and Momo will do it!", image: "img/page00.webp", audio: { female: "audio/female/page00.mp3", male: "audio/male/page00.mp3" } },
+    { verb: "jump", text: "Momo is jumping!", image: "img/page01.webp", audio: { female: "audio/female/page01.mp3", male: "audio/male/page01.mp3" } },
+    { verb: "sit", text: "Momo is sitting down.", image: "img/page02.webp", audio: { female: "audio/female/page02.mp3", male: "audio/male/page02.mp3" } },
+    { verb: "eat", text: "Momo is eating.", image: "img/page03.webp", audio: { female: "audio/female/page03.mp3", male: "audio/male/page03.mp3" } },
+    { verb: "sleep", text: "Momo is sleeping.", image: "img/page04.webp", audio: { female: "audio/female/page04.mp3", male: "audio/male/page04.mp3" } },
+    { verb: "run", text: "Momo is running.", image: "img/page05.webp", audio: { female: "audio/female/page05.mp3", male: "audio/male/page05.mp3" } },
+    { verb: "clap", text: "Momo is clapping.", image: "img/page06.webp", audio: { female: "audio/female/page06.mp3", male: "audio/male/page06.mp3" } },
+    { verb: "wave", text: "Momo is waving.", image: "img/page07.webp", audio: { female: "audio/female/page07.mp3", male: "audio/male/page07.mp3" } },
+    { verb: "drink", text: "Momo is drinking.", image: "img/page08.webp", audio: { female: "audio/female/page08.mp3", male: "audio/male/page08.mp3" } },
+    { verb: "hug", text: "Momo is giving a hug.", image: "img/page09.webp", audio: { female: "audio/female/page09.mp3", male: "audio/male/page09.mp3" } },
+    { verb: "dance", text: "Momo is dancing.", image: "img/page10.webp", audio: { female: "audio/female/page10.mp3", male: "audio/male/page10.mp3" } }
+  ],
+  verbs: [
+    { verb: "jump", page: 1, zh: "跳" },
+    { verb: "sit", page: 2, zh: "坐" },
+    { verb: "eat", page: 3, zh: "吃" },
+    { verb: "sleep", page: 4, zh: "睡覺" },
+    { verb: "run", page: 5, zh: "跑" },
+    { verb: "clap", page: 6, zh: "拍手" },
+    { verb: "wave", page: 7, zh: "揮手" },
+    { verb: "drink", page: 8, zh: "喝水" },
+    { verb: "hug", page: 9, zh: "抱抱" },
+    { verb: "dance", page: 10, zh: "跳舞" }
+  ]
+};

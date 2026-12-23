@@ -34,3 +34,10 @@ Works best in landscape. On iPad or Android, "Add to Home Screen" opens it full-
 
 `python3 -m http.server 8765` in this folder, then open http://localhost:8765/.
 Speech recognition needs https (or localhost) and works in Chrome/Edge and Safari 14.1+; it cannot be tested headless.
+
+## Verb book: What Can Momo Do? · 茉茉會做什麼？
+
+`books/what-can-momo-do/` adds a `verbs` list to its `book.js`. Only a book that defines `verbs` gets the verb commands and the row of verb buttons.
+Saying a verb (or a close form such as "jumping", "sleepy", "sit down") shows that verb's page and plays its sentence.
+Saying the same verb again after the page has finished reading repeats the sentence. In Always-listening mode the page's own
+narration is ignored while it plays and for 1 s after it ends. "Next" and "back" still turn pages.

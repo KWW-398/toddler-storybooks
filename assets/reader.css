@@ -106,3 +106,15 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
   background: #e0663a; color: #fff; font-weight: 900; font-size: clamp(18px, 3vw, 30px); padding: 14px 28px; border-radius: 999px;
   box-shadow: 0 6px 0 #b04a26, 0 8px 20px rgba(0,0,0,.25); }
 #debug { max-height: 45%; overflow: hidden; font-size: 11px; }
+
+/* Verb book: row of big verb buttons (only books with BOOK.verbs) */
+#verbBar { display: flex; justify-content: center; gap: clamp(4px, 0.8vw, 10px); padding: 4px 8px 2px; }
+.verbBtn { flex: 1 1 0; max-width: 150px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 5px 2px 4px; border-radius: 16px; background: #ffe3b3; box-shadow: 0 4px 0 #d9a95e, 0 5px 10px rgba(90,61,43,.15);
+  font-weight: 900; line-height: 1.05; border: 3px solid transparent; }
+.verbBtn .ve { font-size: clamp(15px, 2.3vw, 26px); color: #b8502a; }
+.verbBtn .vz { font-size: clamp(11px, 1.5vw, 17px); color: #8a5a3b; font-weight: 700; }
+.verbBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #d9a95e; }
+.verbBtn.on { background: #f4a259; border-color: #fff3dc; }
+.verbBtn.on .ve, .verbBtn.on .vz { color: #fff; }
+@media (max-height: 420px) { .verbBtn { padding: 3px 2px; border-radius: 12px; } #verbBar { padding: 2px 6px 1px; } }
