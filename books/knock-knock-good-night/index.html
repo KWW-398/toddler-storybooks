@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fffbf2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Storybooks">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="icon" href="../../favicon.png">
+<link rel="stylesheet" href="../../assets/talk/talk.css">
+<title>Knock, Knock, Good Night · Storybooks</title>
+</head>
+<body data-book="2">
+<header>
+  <a class="tool" id="home" href="../../" aria-label="Bookshelf 書架"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q6 2 2 5V20Q7 17 12 21Q17 17 22 20V5Q18 2 12 6V21"/></svg><span>Books</span></a>
+  <h1>Knock, Knock, Good Night</h1>
+  <div id="tools">
+    <button class="tool" id="sound" aria-pressed="true" aria-label="Narration 朗讀" title="Narration 朗讀">
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path id="loud" d="M16 9q3 3 0 6M19 6q6 6 0 12"/><path id="quiet" d="M16 9l6 6m0-6l-6 6"/></svg>
+    </button>
+    <button class="tool" id="mic" aria-pressed="false" aria-label="Voice replies 語音回答" title="Voice replies 語音回答" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/><path id="micSlash" d="M3 3l18 18"/></svg><span id="micLabel">Mic off</span>
+    </button>
+    <button class="tool" id="tips" aria-label="Grown-up tips 家長提示" title="Grown-up tips 家長提示"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5h1m-1-9v.5"/></svg></button>
+  </div>
+</header>
+<main>
+  <div id="picture" role="img"></div>
+  <section id="intro">
+    <h2>Who’s at the door?</h2>
+    <p id="how">Let the character speak. Then answer in English or tap a reply.</p>
+    <div class="actions">
+      <button id="talk">Start with voice <small lang="zh-Hant">語音互動</small></button>
+      <button id="tap">Read &amp; tap <small lang="zh-Hant">點選回答</small></button>
+    </div>
+    <p id="privacy">A grown-up can repeat an answer. Your browser may send speech to its recognition service. This story saves no audio or transcripts.</p>
+  </section>
+  <section id="scene" hidden>
+    <div aria-live="polite" aria-atomic="true">
+      <div id="speaker"></div>
+      <h2 id="line"></h2>
+    </div>
+    <div id="actions" class="actions" role="group" aria-label="Your replies"></div>
+    <button id="status" type="button" aria-live="polite" disabled></button>
+  </section>
+</main>
+<nav hidden aria-label="Story controls">
+  <button class="tool" id="back" aria-label="Back 上一段"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5l-7 7 7 7M4 12h17"/></svg>Back</button>
+  <button class="tool" id="again" aria-label="Replay this line 再聽一次"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></svg>Replay</button>
+  <button class="tool" id="hint" aria-label="Hear a hint 聽提示" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4"/></svg>Hint</button>
+  <button class="tool" id="restart" aria-label="Start over 從頭開始"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M20 5 9 12l11 7Z"/></svg>Restart</button>
+</nav>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <button id="close" aria-label="Close tips">×</button>
+  <h2 id="guideTitle">For grown-ups</h2>
+  <p id="parentTip"></p>
+  <div id="duckOption">
+    <p>Play Duck together. The storyteller sets the scene. A grown-up can read Duck’s part aloud.</p>
+    <label><input type="checkbox" id="duckPause"> Pause the mic on Duck’s lines until I tap</label>
+  </div>
+  <p>Wait for <strong>Listening</strong>. Say one answer in English. A single word or a short phrase can work. If your child points or uses another language, give their idea back in English or tap a reply.</p>
+  <p>Say <strong>“replay,” “go back,” “start over”</strong> or <strong>“mic off.”</strong> The story waits for a choice. Use the speaker to read the parts yourself.</p>
+  <p>With voice on, the browser may process speech online. No audio or transcript is saved by this site. You can turn off the microphone at any time.</p>
+  <p lang="zh-Hant">請等角色說完再用英文回答。孩子可以指一指，家長再幫忙用英文說一次，也可以隨時按下選項。</p>
+</dialog>
+<noscript>Turn on JavaScript to read this story.</noscript>
+<script src="../../assets/talk/cast.js"></script>
+<script src="../../assets/talk/scenes.js"></script>
+<script src="../../assets/talk/rest.js"></script>
+<script src="../../assets/talk/stories.js"></script>
+<script src="../../assets/talk/matcher.js"></script>
+<script src="../../assets/talk/recordings.js"></script>
+<script src="../../assets/talk/speech.js"></script>
+<script src="../../assets/talk/reader.js"></script>
+</body></html>

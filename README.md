@@ -41,3 +41,14 @@ Speech recognition needs https (or localhost) and works in Chrome/Edge and Safar
 Saying a verb (or a close form such as "jumping", "sleepy", "sit down") shows that verb's page and plays its sentence.
 Saying the same verb again after the page has finished reading repeats the sentence. In Always-listening mode the page's own
 narration is ignored while it plays and for 1 s after it ends. "Next" and "back" still turn pages.
+
+## Talk together
+
+The three "Talk together" shelf entries use the companion reader under `assets/talk/`. Each has a separate page and cover in `books/`. The other books use the original reader.
+
+* Choose **Start with voice** and grant mic permission, or **Read & tap** to use just the buttons. The speaker toggles narration. The mic is opt-in and pauses while the characters speak.
+* Wait for **Listening** before answering. Say one option, a short English phrase, "replay", "go back", "start over" or "mic off". The current page stays put after silence or a missed choice. Use the choices at any time. The last scene switches off voice input.
+* Duck is a part for the grown-up. The storyteller describes the scene aloud and the grown-up can read the displayed Duck lines. Bear and Little Rabbit have recorded dialogue. The info button shows a tip for the current turn and an optional manual microphone pause for Duck’s lines.
+* The browser supplies speech recognition and may use an online service. These pages do not store speech, send it to an application backend or keep a transcript. Where recognition is unavailable the buttons still work. Use HTTPS or localhost for testing.
+
+Story data and branch targets are in `stories.js`. Original vector art is in `cast.js`, `scenes.js` and `rest.js`. The captions and audio file map are in `recordings.js`. To check reply matching and walk all branches, run `node assets/talk/matcher.test.cjs` from the project root. Use `python3 -m http.server 8765` and open http://localhost:8765/ to test audio playback in a browser.

@@ -1,5 +1,8 @@
 // Books on the shelf, newest first. To add a book, add one entry here.
 window.BOOKSHELF = [
+  { title: "Wait for Duck!", titleZh: "等等小鴨！", cover: "books/wait-for-duck/cover.svg", href: "books/wait-for-duck/" },
+  { title: "Is This My Hat?", titleZh: "這是我的帽子嗎？", cover: "books/is-this-my-hat/cover.svg", href: "books/is-this-my-hat/" },
+  { title: "Knock, Knock, Good Night", titleZh: "叩叩，晚安！", cover: "books/knock-knock-good-night/cover.svg", href: "books/knock-knock-good-night/" },
   { title: "Where Does the Sun Go at Night?", titleZh: "太陽晚上去哪裡了？", cover: "books/where-does-the-sun-go-at-night/img/page00.webp", href: "books/where-does-the-sun-go-at-night/" },
   { title: "The Vehicle Trip", titleZh: "", cover: "books/the-vehicle-trip/img/page00.webp", href: "books/the-vehicle-trip/" },
   { title: "What Can Momo Do?", titleZh: "茉茉會做什麼？", cover: "books/what-can-momo-do/img/page00.webp", href: "books/what-can-momo-do/" },
