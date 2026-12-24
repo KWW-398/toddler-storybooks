@@ -55,6 +55,33 @@
   var mode = 'off';
   var STORE_KEY = 'storybooks.voiceMode';
 
+  // Reuse each book's controls in one row below the picture, including the
+  // read-together book, which hides Replay and has its own listening prompt.
+  var reader = $('reader'), stage = $('stage'), bar = $('bottombar');
+  bar.insertBefore(prevBtn, bar.firstChild);
+  bar.appendChild(listen);
+  bar.appendChild(flash);
+  bar.appendChild(nextBtn);
+
+  // On a wide screen the page is height-limited. Only tuck the top controls
+  // into the margins if they fit beside the full-height, uncropped page.
+  function fitPage() {
+    if (!img.naturalHeight) return;
+    var top = $('topbar').offsetTop;
+    var bottom = ($('verbBar') || bar).offsetTop;
+    var pageWidth = (bottom - top - 6) * img.naturalWidth / img.naturalHeight;
+    var margin = (stage.clientWidth - pageWidth) / 2;
+    reader.classList.toggle('wide', margin >= 87 && bottom - top >= 210);
+    reader.style.setProperty('--side', Math.max(0, Math.min(140, Math.floor(margin - 12))) + 'px');
+  }
+  img.addEventListener('load', fitPage);
+  window.addEventListener('resize', fitPage);
+  if (window.ResizeObserver) {
+    var pageObserver = new ResizeObserver(fitPage);
+    pageObserver.observe(reader);
+    pageObserver.observe(bar);
+  }
+
   // ---------- dots ----------
   for (var d = 0; d < pages.length; d++) {
     var s = document.createElement('span'); s.className = 'dot'; dots.appendChild(s);
@@ -1002,7 +1029,8 @@
       verbBtns[v.verb] = b;
       verbBar.appendChild(b);
     });
-    $('reader').insertBefore(verbBar, $('bottombar'));
+    reader.insertBefore(verbBar, bar);
+    if (pageObserver) pageObserver.observe(verbBar);
     document.body.classList.add('verbbook');
   }
 
