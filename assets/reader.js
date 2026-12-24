@@ -670,6 +670,33 @@
 
   function debounceMs() { return mode === 'always' ? 1200 : 1500; }
 
+  // Keep the indicator in the corner, with the same button to stop listening.
+  var reconnectHint = null;
+  function updateAlwaysButton() {
+    if (!alwaysBtn) return;
+    var active = mode === 'always';
+    alwaysBtn.classList.toggle('on', active);
+    alwaysBtn.setAttribute('aria-pressed', String(active));
+    alwaysBtn.setAttribute('aria-label', 'Always listening 一直聽');
+    alwaysBtn.title = active ? listenText.textContent : '';
+
+    if (!active || recRunning) {
+      clearTimeout(reconnectHint);
+      reconnectHint = null;
+      alwaysBtn.classList.remove('waiting');
+    } else if (reconnectHint === null) {
+      // A normal speech session restart on iOS lasts only a moment.
+      reconnectHint = setTimeout(function () {
+        if (mode !== 'always' || recRunning) return;
+        alwaysBtn.classList.add('waiting');
+        alwaysLabel.textContent = 'Reconnecting…\n重新連線中';
+      }, 400);
+    }
+    if (!alwaysBtn.classList.contains('waiting')) {
+      alwaysLabel.textContent = active ? 'Always listening\n一直聽' : 'Always 一直聽';
+    }
+  }
+
   function updateListen() {
     var on = mode !== 'off' && started;
     listen.classList.toggle('show', !!on);
@@ -686,11 +713,7 @@
     micBtn.classList.toggle('on', mode === 'turn');
     micBtn.setAttribute('aria-pressed', mode === 'turn' ? 'true' : 'false');
     micLabel.textContent = !supported ? 'No voice 無語音' : (mode === 'turn' ? 'Voice on 語音開' : 'Voice 語音');
-    if (alwaysBtn) {
-      alwaysBtn.classList.toggle('on', mode === 'always');
-      alwaysBtn.setAttribute('aria-pressed', mode === 'always' ? 'true' : 'false');
-      alwaysLabel.textContent = mode === 'always' ? 'Always: ON 一直聽：開' : 'Always 一直聽';
-    }
+    updateAlwaysButton();
   }
 
   function dropRec() {
