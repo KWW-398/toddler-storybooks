@@ -39,10 +39,42 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 #listen.reading .pulse { animation: none; opacity: .6; }
 @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,255,255,.8); transform: scale(1); } 50% { box-shadow: 0 0 0 14px rgba(255,255,255,0); transform: scale(1.12); } }
 
-#flash { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) scale(.8); opacity: 0; pointer-events: none;
-  background: rgba(255,250,240,.95); color: #c0552f; font-weight: 900; text-align: center; padding: 18px 34px; border-radius: 26px;
-  font-size: clamp(30px, 6vw, 64px); line-height: 1.2; box-shadow: 0 8px 30px rgba(90,61,43,.3); white-space: pre-line; transition: opacity .15s, transform .15s; }
-#flash.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+/* Show recognized commands in the footer, clear of the illustration and captions. */
+#flash {
+  position: fixed;
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  z-index: 6;
+  width: max-content;
+  max-width: 54vw;
+  padding: 5px 11px;
+  border: 1px solid #e6c9a5;
+  border-radius: 16px;
+  background: #fffaf0;
+  color: #824022;
+  font-size: clamp(14px, 1.65vw, 17px);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+#flash.show { opacity: 1; }
+
+/* Make room without moving the page, replay button or progress indicator. */
+@media (max-width: 820px) {
+  #reader:has(#flash.show) #dots { opacity: 0; }
+}
+/* A microphone notice already occupies the right-hand side of the footer. */
+#reader:has(#note:not(:empty)) #flash {
+  right: calc(40vw + env(safe-area-inset-right, 0px) + 22px);
+  max-width: calc(60vw - 205px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  font-size: 13px;
+  padding: 3px 7px;
+}
+#reader:has(#flash.show):has(#note:not(:empty)) #dots { opacity: 0; }
 
 #bottombar { display: flex; align-items: center; gap: 12px; padding: 6px 12px 8px; min-height: 50px; }
 #replay { display: flex; align-items: center; gap: 6px; border-radius: 999px; padding: 9px 18px; font-weight: 800; font-size: clamp(15px, 2vw, 20px);
