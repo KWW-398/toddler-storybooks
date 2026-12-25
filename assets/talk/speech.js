@@ -70,7 +70,7 @@ function storySpeech({report, reply, voiceChanged}) {
       report(warning || 'The end · 故事結束'); return;
     }
     if (!enabled) {
-      report(micProblem || warning || 'Tap a reply · 點選回答');
+      report(micProblem || warning || 'Tap a reply · 點選回答', micProblem ? 'retry' : undefined);
       return;
     }
     report('Your turn · 換你了');

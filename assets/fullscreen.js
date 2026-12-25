@@ -14,26 +14,13 @@ export function installFullscreen(toolbar, before = null, layout = () => {}) {
 
   const nativeElement = () => document.fullscreenElement || document.webkitFullscreenElement;
   const request = root.requestFullscreen || root.webkitRequestFullscreen;
-  const exit = document.exitFullscreen || document.webkitExitFullscreen;
-  let active = false, enteredNative = false;
-  let down = null;
+  const hideDelay = 4000;
+  let active = false, autoHide = false;
+  let timer, down = null;
 
-  function showControls() {
-    if (!active) return;
-    active = false;
-    document.body.classList.remove('picture-mode');
-    main.removeAttribute('tabindex');
-    main.removeAttribute('aria-label');
-    layout();
-    button.focus({preventScroll: true});
-    // The regular page reader may already have gone fullscreen at Start.
-    if (enteredNative && nativeElement() === root && exit) {
-      try { Promise.resolve(exit.call(document)).catch(() => {}); } catch (_) {}
-    }
-    enteredNative = false;
-  }
-
-  button.addEventListener('click', () => {
+  function hideControls() {
+    clearTimeout(timer);
+    if (active) return;
     active = true;
     down = null;
     document.body.classList.add('picture-mode');
@@ -41,32 +28,72 @@ export function installFullscreen(toolbar, before = null, layout = () => {}) {
     main.setAttribute('aria-label', 'Full screen. Tap or press Escape to show controls. 點一下顯示按鈕。');
     main.focus({preventScroll: true});
     layout();
-    if (!nativeElement() && request) {
-      enteredNative = true;
-      try {
-        Promise.resolve(request.call(root)).catch(() => { enteredNative = false; });
-      } catch (_) { enteredNative = false; }
-    }
-  });
+  }
 
+  // Only Start and the expand button ask for browser fullscreen. A tap
+  // temporarily changes the layout without interrupting audio or recognition.
+  function start() {
+    autoHide = true;
+    hideControls();
+    if (!nativeElement() && request) {
+      try { Promise.resolve(request.call(root)).catch(() => {}); } catch (_) {}
+    }
+  }
+  button.addEventListener('click', start);
+
+  function showControls() {
+    clearTimeout(timer);
+    if (!active) return;
+    active = false;
+    document.body.classList.remove('picture-mode');
+    main.removeAttribute('tabindex');
+    main.removeAttribute('aria-label');
+    layout();
+    button.focus({preventScroll: true});
+  }
+
+  function scheduleHide() {
+    clearTimeout(timer);
+    if (active || !autoHide || document.hidden) return;
+    timer = setTimeout(() => {
+      // Leave help and microphone recovery controls available until resolved.
+      if (!document.querySelector('dialog[open], #resumeBtn:not([hidden]), #status:enabled')) hideControls();
+    }, hideDelay);
+  }
+
+  function leaveFullscreen() {
+    autoHide = false;
+    showControls();
+  }
   function nativeChanged() {
-    if (!nativeElement()) showControls();
+    if (!nativeElement()) leaveFullscreen();
   }
   document.addEventListener('fullscreenchange', nativeChanged);
   document.addEventListener('webkitfullscreenchange', nativeChanged);
+  document.addEventListener('visibilitychange', scheduleHide);
+  document.addEventListener('close', scheduleHide, true);
   document.addEventListener('keydown', e => {
-    if (active && e.key === 'Escape') showControls();
+    if (!autoHide || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') leaveFullscreen();
+    else if (e.key === 'Tab') clearTimeout(timer);
+    else scheduleHide();
   });
 
-  // A page swipe should not also reveal the toolbar. A click (including a tap
-  // in the letterbox area) restores it without activating a newly visible button.
+  // Capture presses before child controls handle them, including choice
+  // buttons that stop propagation. Never hide the toolbar under a held finger.
   document.addEventListener('pointerdown', e => {
-    if (active) down = [e.clientX, e.clientY];
-  }, {passive: true});
-  document.addEventListener('click', e => {
-    if (!active || e.target === button || button.contains(e.target)) return;
-    if (down && e.detail && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 16) return;
-    showControls();
+    clearTimeout(timer);
+    down = [e.clientX, e.clientY];
   }, true);
-  return showControls;
+  document.addEventListener('pointerup', scheduleHide, true);
+  document.addEventListener('pointercancel', scheduleHide, true);
+  document.addEventListener('click', e => {
+    if (!autoHide || button.contains(e.target)) return;
+    if (active) {
+      if (down && e.detail && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 16) return;
+      showControls();
+    }
+    scheduleHide();
+  }, true);
+  return {start, showControls};
 }

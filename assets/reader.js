@@ -63,13 +63,15 @@
   bar.appendChild(flash);
   bar.appendChild(nextBtn);
 
-  var showControls = function () {};
-  import('./fullscreen.js').then(function (ui) {
-    showControls = ui.installFullscreen(bar, nextBtn, function () {
+  var fullscreen;
+  import('./fullscreen.js?v=2').then(function (ui) {
+    fullscreen = ui.installFullscreen(bar, nextBtn, function () {
       fitPage();
       layoutVideo();
       layoutChoices();
     });
+    // Start may have been tapped while the shared module was loading.
+    if (started) fullscreen.start();
   });
 
   // On a wide screen the page is height-limited. Only tuck the top controls
@@ -828,13 +830,13 @@
       dbg('recognition error: ' + err);
       if (err === 'not-allowed' || err === 'service-not-allowed') {
         setMode('off', true);
-        showControls();
+        if (fullscreen) fullscreen.showControls();
         showNote('Mic not allowed. Please allow the microphone, or use the arrows. 麥克風未允許，請用箭頭翻頁。');
         return;
       }
       if (err === 'audio-capture') {
         setMode('off', true);
-        showControls();
+        if (fullscreen) fullscreen.showControls();
         showNote('No microphone found. Use the arrows. 找不到麥克風，請用箭頭翻頁。');
         return;
       }
@@ -884,7 +886,7 @@
       frame.appendChild(resumeBtn);
     }
     resumeBtn.hidden = !on;
-    if (on) showControls();
+    if (on && fullscreen) fullscreen.showControls();
   }
 
   function startFailed(why) {
@@ -1113,10 +1115,7 @@
         : 'Tap “Voice” once to turn it back on. 請點一下「語音」重新開啟。');
     }
     updateListen();
-    try {                      // fullscreen where allowed (Android Chrome)
-      var el = document.documentElement;
-      if (!document.fullscreenElement && el.requestFullscreen) { var fp = el.requestFullscreen(); if (fp && fp.catch) fp.catch(function () {}); }
-    } catch (e) {}
+    if (fullscreen) fullscreen.start();
   });
 
   prevBtn.disabled = true;

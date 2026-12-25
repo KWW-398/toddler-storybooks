@@ -5,8 +5,11 @@
  const book=Number(document.body.dataset.book);
  const speaker=$('speaker'),line=$('line'),actions=$('actions'),status=$('status'),mic=$('mic');
  const nav=document.querySelector('nav');
- let showControls=()=>{};
- import('../fullscreen.js').then(ui=>{showControls=ui.installFullscreen(nav);});
+ let fullscreen;
+ import('../fullscreen.js?v=2').then(ui=>{
+   fullscreen=ui.installFullscreen(nav);
+   if (started && status.disabled) fullscreen.start();
+ });
  let state={book,node:'start'},history=[],started=false,sound=true,now='',resumeMic=false;
  const ended=()=>!page(state).choices.length;
  const clean=t=>t.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -27,7 +30,7 @@
  function report(text,mode) {
    status.textContent=text;
    status.disabled=mode!=='retry';
-   if (mode==='retry') showControls();
+   if (mode==='retry' && fullscreen) fullscreen.showControls();
    mic.dataset.live=status.dataset.live=String(mode==='live');
    $('micLabel').textContent=mode==='live'?'Listening':speech.on?'Mic on':'Mic off';
  }
@@ -135,7 +138,10 @@ return ['duck','duckHi','bear','bearHi','come','end'].includes(n)?(n==='end'?'Du
  }
  function back() { if (history.length) {state=history.pop();show();} }
  function restart() {state={book,node:'start'};history=[];show();}
- function begin(voice) {speech.unlock();started=true;show(voice);}
+ function begin(voice) {
+   speech.unlock();started=true;show(voice);
+   if (fullscreen && status.disabled) fullscreen.start();
+ }
  $('talk').onclick=()=>begin(true);$('tap').onclick=()=>begin(false);
  $('back').onclick=()=>{speech.unlock();back();};
  $('again').onclick=()=>{speech.unlock();narrate();};
