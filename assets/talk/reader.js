@@ -5,6 +5,8 @@
  const book=Number(document.body.dataset.book);
  const speaker=$('speaker'),line=$('line'),actions=$('actions'),status=$('status'),mic=$('mic');
  const nav=document.querySelector('nav');
+ let showControls=()=>{};
+ import('../fullscreen.js').then(ui=>{showControls=ui.installFullscreen(nav);});
  let state={book,node:'start'},history=[],started=false,sound=true,now='',resumeMic=false;
  const ended=()=>!page(state).choices.length;
  const clean=t=>t.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -25,6 +27,7 @@
  function report(text,mode) {
    status.textContent=text;
    status.disabled=mode!=='retry';
+   if (mode==='retry') showControls();
    mic.dataset.live=status.dataset.live=String(mode==='live');
    $('micLabel').textContent=mode==='live'?'Listening':speech.on?'Mic on':'Mic off';
  }

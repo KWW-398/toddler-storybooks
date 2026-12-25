@@ -30,7 +30,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 /* The arrows stay put as page progress gives way to speech feedback. */
 #bottombar {
   display: grid; align-items: center;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
   column-gap: clamp(6px, 1.25vw, 20px);
   padding: 4px 10px 7px;
   --control-height: clamp(44px, 6vh, 56px);
@@ -45,7 +45,14 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 .arrow:active { transform: translateY(3px); box-shadow: 0 1px 0 #c9762f; }
 .arrow:disabled { opacity: .35; box-shadow: none; }
 #prev { grid-area: 1 / 1; }
-#next { grid-area: 1 / 4; }
+#next { grid-area: 1 / -2; }
+#fullscreenBtn {
+  grid-area: 1 / 4; display: grid; place-items: center; padding: 0;
+  width: var(--control-height); height: var(--control-height);
+  background: #fff6e6; color: #714528; border-radius: 50%;
+  box-shadow: 0 3px 0 #e2c7a5;
+}
+#fullscreenBtn:active { transform: translateY(2px); box-shadow: 0 1px 0 #e2c7a5; }
 #replay { grid-area: 1 / 2; display: flex; align-items: center; justify-content: center; gap: 6px;
   height: var(--control-height); padding: 0 14px; border-radius: 999px; font-weight: 800;
   font-size: clamp(15px, 1.75vw, 20px); background: #7fb3d5; color: #fff; box-shadow: 0 4px 0 #5a8fb3; }
@@ -217,3 +224,10 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 .choiceBtn:active { transform: translateY(4px); }
 #choiceBar.nudge .choiceBtn { animation: choiceNudge .6s ease 2; }
 @keyframes choiceNudge { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+/* Keep the same page, swipe surface, videos and audio in the expanded view. */
+.picture-mode #reader { display: block; cursor: pointer; }
+.picture-mode #stage { height: 100%; padding: 0; outline: none; }
+.picture-mode #pageImg { width: var(--full-width, auto); border-radius: 0; box-shadow: none; }
+.picture-mode #pageVideo { border-radius: 0 !important; }
+.picture-mode :is(#topbar, #bottombar, #verbBar, #choiceBar, #resumeBtn, #debug, #rotate) { display: none; }

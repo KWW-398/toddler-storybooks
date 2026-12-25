@@ -103,3 +103,19 @@ dialog::backdrop{background:#20343480}dialog h2{font-size:27px}dialog p{margin-t
 #duckOption input{width:20px;height:20px;accent-color:var(--tone);flex-shrink:0}
 #status:enabled{min-height:44px}
 @media(max-width:370px){.actions button{font-size:15.5px;min-width:38%;padding:10px 8px}}
+
+/* Preserve the dialogue (including lines read by a parent) below the scene. */
+#fullscreenBtn{padding:0;min-width:44px}
+body.picture-mode{overflow:hidden}
+.picture-mode header,.picture-mode nav,.picture-mode #actions,.picture-mode #status{display:none}
+.picture-mode main{
+ position:fixed;inset:0;margin:0;max-width:none;min-height:0;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+ cursor:pointer;outline:none;touch-action:manipulation;user-select:none;-webkit-user-select:none
+}
+.picture-mode #picture{width:100%;max-width:none;min-height:0;margin:0;border-radius:0}
+.picture-mode #picture svg{width:auto;max-width:100%;height:100%;margin:auto}
+.picture-mode #scene{width:100%;margin:0;flex:none;padding:6px 10px;line-height:1.15}
+.picture-mode #speaker{display:inline;margin:0 .6em 0 0;font-size:clamp(11px,1.6vw,15px)}
+.picture-mode #line{display:inline;font-size:clamp(18px,2.5vw,32px)}

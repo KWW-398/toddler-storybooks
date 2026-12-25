@@ -63,10 +63,25 @@
   bar.appendChild(flash);
   bar.appendChild(nextBtn);
 
+  var showControls = function () {};
+  import('./fullscreen.js').then(function (ui) {
+    showControls = ui.installFullscreen(bar, nextBtn, function () {
+      fitPage();
+      layoutVideo();
+      layoutChoices();
+    });
+  });
+
   // On a wide screen the page is height-limited. Only tuck the top controls
   // into the margins if they fit beside the full-height, uncropped page.
   function fitPage() {
     if (!img.naturalHeight) return;
+    if (document.body.classList.contains('picture-mode')) {
+      // Match the actual image bounds so video overlays stay aligned.
+      var fullWidth = Math.min(frame.clientWidth, frame.clientHeight * img.naturalWidth / img.naturalHeight);
+      img.style.setProperty('--full-width', fullWidth + 'px');
+      return;
+    }
     var top = $('topbar').offsetTop;
     var bottom = ($('verbBar') || bar).offsetTop;
     var pageWidth = (bottom - top - 6) * img.naturalWidth / img.naturalHeight;
@@ -493,6 +508,7 @@
 
   document.addEventListener('keydown', function (e) {
     if (!started) return;
+    if (e.key === ' ' && e.target.id === 'fullscreenBtn') return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goNext(); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPrev(); }
     else if (e.key === ' ' || e.key === 'r') { e.preventDefault(); playPage(); }
@@ -812,11 +828,13 @@
       dbg('recognition error: ' + err);
       if (err === 'not-allowed' || err === 'service-not-allowed') {
         setMode('off', true);
+        showControls();
         showNote('Mic not allowed. Please allow the microphone, or use the arrows. 麥克風未允許，請用箭頭翻頁。');
         return;
       }
       if (err === 'audio-capture') {
         setMode('off', true);
+        showControls();
         showNote('No microphone found. Use the arrows. 找不到麥克風，請用箭頭翻頁。');
         return;
       }
@@ -866,6 +884,7 @@
       frame.appendChild(resumeBtn);
     }
     resumeBtn.hidden = !on;
+    if (on) showControls();
   }
 
   function startFailed(why) {
