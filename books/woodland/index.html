@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fff9ea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Woodland Friends · 森林好朋友</title>
+<link rel="icon" href="../../favicon.png">
+<link rel="stylesheet" href="read.css">
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+ <symbol id="i-books" viewBox="0 0 24 24"><path d="M3 4v16M7 6v14M11 4v16M15 6l5 14M2 20h20"/></symbol>
+ <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+ <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+ <symbol id="i-again" viewBox="0 0 24 24"><path d="M4 11a8.5 8.5 0 1 1 2 7M3 5v6h6"/></symbol>
+ <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/></symbol>
+ <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+ <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+ <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h.2M4 12h.2M4 18h.2M9 6h11M9 12h11M9 18h11"/></symbol>
+</svg>
+<main id="cover">
+ <header class="links">
+  <a id="collection" href="../../#poli-vocabulary"><svg><use href="#i-back"/></svg>Collection <small>系列</small></a>
+  <a href="../../"><svg><use href="#i-books"/></svg>Bookshelf <small>書架</small></a>
+ </header>
+ <div class="spread">
+  <div class="portrait"><img id="hero" width="830" height="466" alt=""></div>
+  <div class="intro">
+   <div id="sequence"></div>
+   <h1 id="title"></h1>
+   <div id="zh-title" lang="zh-Hant"></div>
+   <div class="key"><span id="focus"></span><small id="focusZh" lang="zh-Hant"></small></div>
+   <p class="blurb" id="guidance">You read aloud. Say <b>“next”</b> to turn the page, or tap the picture for controls.</p>
+   <div class="entry">
+    <button id="start" class="primary"><svg><use href="#i-mic"/></svg>Start <small>開始</small></button>
+    <button id="noMic"><svg><use href="#i-book"/></svg>No mic <small>不開麥克風</small></button>
+   </div>
+   <div class="options">
+    <label>Listen for <select id="lang" aria-label="Voice recognition language"><option value="en-US">English</option><option value="zh-TW">國語</option></select></label>
+    <label><input id="chinese" type="checkbox">中文對照</label>
+   </div>
+   <p class="note" id="privacy">Start uses the microphone. Your browser may process speech online. These stories play no sound.</p>
+   <details>
+    <summary>Reading tips · 親子共讀</summary>
+    <p><strong id="song"></strong></p><p id="cue"></p><p lang="zh-Hant" id="cueZh"></p>
+    <p id="tip"></p><p id="tipZh" lang="zh-Hant"></p>
+    <p>Say a short answer or tap it. Then read the reply together. Say “next”, “back”, “again” or “home”. “Again” resets the question. “Collection” opens this series.</p>
+    <p lang="zh-Hant">請家長朗讀。孩子可以說答案或點選。選國語辨識後，可說「下一頁」、「上一頁」、「再一次」、「回書架」或「回系列」。</p>
+    <p>This book saves no speech or transcripts. Close the book or tap the microphone to stop listening.</p>
+   </details>
+  </div>
+ </div>
+</main>
+<section id="reader" hidden aria-label="Read together">
+ <div id="stage"><img id="scene" alt="" draggable="false"></div>
+ <div id="meter"><div></div></div>
+ <nav class="top controls" aria-label="Reader settings">
+  <button id="home" aria-label="Home · Bookshelf"><svg><use href="#i-books"/></svg></button>
+  <button id="pages" aria-label="Choose a page"><svg><use href="#i-list"/></svg><span id="count"></span></button>
+  <div class="space"></div>
+  <button id="zh" aria-label="Show Chinese" aria-pressed="false">中</button>
+  <button id="full" aria-label="Full screen"><svg><use href="#i-full"/></svg></button>
+  <button id="mic" aria-label="Microphone"><svg><use href="#i-mic"/></svg><span id="micState"></span></button>
+ </nav>
+ <div id="badge" hidden><svg><use href="#i-mic"/></svg><span id="listenText">Listening</span></div>
+ <div id="notice" role="status" hidden></div>
+ <div id="bottom">
+  <div id="conversation">
+    <div class="speech" aria-live="polite"><div id="childLine" hidden></div><div id="line"></div><div id="translation" class="tw" lang="zh-Hant"></div></div>
+    <div id="answers"></div>
+  </div>
+  <nav class="controls foot" aria-label="Turn the page">
+   <button id="back" aria-label="Previous page"><svg><use href="#i-back"/></svg><span>Back</span></button>
+   <button id="again"><svg><use href="#i-again"/></svg>Again</button>
+   <button id="next"><span>Next</span><svg><use href="#i-next"/></svg></button>
+  </nav>
+ </div>
+ <div id="end" hidden>
+   <div class="endcard">
+     <h2>The end <small>故事結束</small></h2>
+     <button id="restart"><svg><use href="#i-again"/></svg>Read again <small>再讀一次</small></button>
+     <a class="primary" id="another"><span>Next story</span><strong></strong></a>
+     <a class="backlink" href="../../#poli-vocabulary">All seven stories · 系列故事</a>
+   </div>
+ </div>
+</section>
+<dialog id="chooser" aria-label="Pages">
+ <header><h2>Pages <small>選頁</small></h2><button id="close" aria-label="Close">×</button></header>
+ <div id="list"></div>
+ <footer><button id="toCover">Cover 封面</button><a href="../../#poli-vocabulary">Collection 系列</a></footer>
+</dialog>
+<noscript>Please enable JavaScript to read the story. 請開啟 JavaScript 閱讀故事。</noscript>
+<script src="../bunnys-picnic-rescue/mic.js"></script>
+<script src="stories.js"></script>
+<script src="read.js"></script>
+</body>
+</html>
