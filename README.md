@@ -10,13 +10,13 @@ Plain HTML, CSS and JavaScript, no build step.
 
 ## Using a book
 
-Tap **▶ Start 開始**. Each page reads itself aloud when it turns.
-Turn pages with the big arrows, a swipe, or the keyboard arrow keys. **🔁 Again** re-reads the page.
-**Mama 媽媽 / Papa 爸爸** switches the voice and re-reads the current page.
-Tap **🎤 Voice off** to turn on voice control and allow the microphone.
-When the pulsing green mic shows "Listening…", say **"next page"** (or "next", "forward") to go forward,
-or **"previous page"** (or "back", "go back") to go back. The mic pauses while the page is being read.
-Works best in landscape. On iPad or Android, "Add to Home Screen" opens it full-screen.
+Tap **▶ Start 開始** to open a page-turning story full-screen with **Always listening 一直聽**. Allow microphone access if prompted. Your browser may process speech online. Choose **No mic 不開麥克風** to start without voice control. Browsers without speech recognition offer a single Start button.
+
+Say **“next”**, **“next page”**, or **“forward”** to go forward. Say **“back”**, **“go back”**, or **“previous page”** to go back. You can also swipe or use the arrow keys. Narrated pages play automatically.
+
+Tap the picture to show controls for four seconds. Tap **Always listening** to turn the microphone off, or **Voice 語音** to listen only after narration. **Again** replays the page. **Mama 媽媽** and **Papa 爸爸** switch narrators where available.
+
+Use landscape orientation. You can also add the bookshelf to the home screen on your iPad or Android device.
 
 ## Adding a book
 

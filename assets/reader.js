@@ -53,7 +53,6 @@
 
   // Voice modes: 'off', 'turn' (listen after each page is read), 'always' (listen all the time)
   var mode = 'off';
-  var STORE_KEY = 'storybooks.voiceMode';
 
   // Reuse each book's controls in one row below the picture, including the
   // read-together book, which hides Replay and has its own listening prompt.
@@ -71,7 +70,7 @@
       layoutChoices();
     });
     // Start may have been tapped while the shared module was loading.
-    if (started) fullscreen.start();
+    startFullscreen();
   });
 
   // On a wide screen the page is height-limited. Only tuck the top controls
@@ -698,7 +697,7 @@
   // ---------- speech recognition ----------
   var SR = null;
   try { SR = window.SpeechRecognition || window.webkitSpeechRecognition || null; } catch (e) { SR = null; }
-  var supported = !!SR;
+  var supported = !!SR && window.isSecureContext;
   var rec = null;
   var recRunning = false;
   var recStarting = false;
@@ -765,7 +764,7 @@
     if (!rec) return;
     var old = rec; rec = null;
     old.onend = null; old.onresult = null; old.onerror = null; old.onstart = null; old.onaudiostart = null;
-    try { old.abort(); } catch (e) {}
+    try { old.abort(); } catch (e) { try { old.stop(); } catch (e2) {} }
   }
 
   function makeRec(fresh) {
@@ -828,16 +827,8 @@
       var err = ev && ev.error;
       recStarting = false;
       dbg('recognition error: ' + err);
-      if (err === 'not-allowed' || err === 'service-not-allowed') {
-        setMode('off', true);
-        if (fullscreen) fullscreen.showControls();
-        showNote('Mic not allowed. Please allow the microphone, or use the arrows. 麥克風未允許，請用箭頭翻頁。');
-        return;
-      }
-      if (err === 'audio-capture') {
-        setMode('off', true);
-        if (fullscreen) fullscreen.showControls();
-        showNote('No microphone found. Use the arrows. 找不到麥克風，請用箭頭翻頁。');
+      if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
+        micUnavailable(err === 'audio-capture');
         return;
       }
       if (err !== 'no-speech' && err !== 'aborted') {
@@ -904,16 +895,24 @@
     if (resumeBtn && !resumeBtn.hidden) return;     // waiting for the user's tap
     // iOS: use a fresh instance for every session
     var r = makeRec(IS_IOS && !recRunning && !recStarting);
-    if (!r || recRunning || recStarting) return;
+    if (!r) { micUnavailable(true); return; }
+    if (recRunning || recStarting) return;
     recStarting = true;
     try { r.start(); dbg('start() called'); }
-    catch (e) { startFailed('threw ' + (e && e.name)); return; }
+    catch (e) {
+      if (e.name === 'NotAllowedError' || e.name === 'SecurityError') micUnavailable(false);
+      else if (e.name === 'NotFoundError' || e.name === 'NotReadableError') micUnavailable(true);
+      else startFailed('threw ' + e.name);
+      return;
+    }
+    if (!recStarting) return;
     updateListen();
-    // watchdog: iOS can leave start() hanging with no onstart/onerror/onend
+    // Allow time to answer the first permission prompt. Subsequent iOS
+    // restarts keep the short timeout for an unresponsive recognizer.
     clearTimeout(startWatch);
     startWatch = setTimeout(function () {
       if (recStarting && !recRunning) startFailed('no onstart');
-    }, 2500);
+    }, session === 0 && restartFails === 0 ? 15000 : 2500);
   }
   function scheduleRec(ms) {
     clearTimeout(recTimer);
@@ -924,7 +923,9 @@
     clearTimeout(recTimer);
     clearTimeout(startWatch);
     if (!rec) return;
-    try { rec.abort(); } catch (e) { try { rec.stop(); } catch (e2) {} }
+    // A delayed permission response must not reactivate a muted session.
+    if (mode === 'off') dropRec();
+    else { try { rec.abort(); } catch (e) { try { rec.stop(); } catch (e2) {} } }
     recRunning = false; recStarting = false;
   }
   function pauseRecForAudio() {
@@ -969,27 +970,32 @@
   }
 
   // ---------- mode switching ----------
-  function saveMode(m) { try { localStorage.setItem(STORE_KEY, m); } catch (e) {} }
-  function loadMode() { try { return localStorage.getItem(STORE_KEY); } catch (e) { return null; } }
+  function micUnavailable(noDevice) {
+    setMode('off');
+    showNote(noDevice
+      ? 'Mic unavailable. Use the arrows. 麥克風無法使用，請用箭頭翻頁。'
+      : 'Mic not allowed. Use the arrows. 麥克風未允許，請用箭頭翻頁。');
+    if (fullscreen) fullscreen.showControls();
+  }
 
-  // newMode: 'off' | 'turn' | 'always'. Must be called from a tap when turning listening on (iOS).
-  function setMode(newMode, keepSaved) {
+  // Each reading starts with the mode chosen on its cover.
+  function setMode(newMode) {
+    if (!started) return;
     var was = mode;
     mode = newMode;
-    if (!keepSaved) saveMode(newMode);
+    restartFails = 0;
+    if (resumeBtn) showResume(false);
     pausedForAudio = false;
     errStreak = 0; backoff = 300;
     if (mode === 'off') {
       stopRec();
     } else {
-      makeRec();
       if (was !== 'off' && was !== mode) stopRec();   // switching between modes: restart cleanly
       if (mode === 'turn' && audioPlaying) { pausedForAudio = true; stopRec(); }
       else startRec();                                 // inside the tap
     }
     updateListen();
     dbg('mode -> ' + mode + (IS_IOS ? (useWA ? ' (iOS, WebAudio)' : ' (iOS)') : ''));
-    restartFails = 0; showResume(false);
   }
 
   micBtn.addEventListener('click', function () {
@@ -1101,22 +1107,45 @@
   }
 
   // ---------- start ----------
-  $('startBtn').addEventListener('click', function () {
+  function startFullscreen() {
+    // A synchronous permission failure or a late module load must leave
+    // the microphone notice and manual controls visible.
+    if (started && fullscreen && !note.textContent && (!resumeBtn || resumeBtn.hidden)) fullscreen.start();
+  }
+
+  function beginStory(withMic) {
+    if (started) return;
     started = true;
     startEl.classList.add('gone');
-    unlockWebAudio();          // inside the tap
-    show(0);                   // playing inside the tap unlocks audio on iOS
-    if (supported) makeRec();  // prepare the recognizer object
-    else { micBtn.classList.add('unavailable'); if (alwaysBtn) alwaysBtn.classList.add('unavailable'); }
-    var saved = loadMode();
-    if (supported && (saved === 'always' || saved === 'turn')) {
-      showNote(saved === 'always'
-        ? 'Tap “Always listening” once to turn it back on. 請點一下「一直聽」重新開啟。'
-        : 'Tap “Voice” once to turn it back on. 請點一下「語音」重新開啟。');
-    }
-    updateListen();
-    if (fullscreen) fullscreen.start();
-  });
+    unlockWebAudio();
+    show(0);
+    // Keep recognition inside the Start gesture, before native fullscreen.
+    if (withMic && supported) setMode('always');
+    else updateListen();
+    startFullscreen();
+  }
+
+  var startBtn = $('startBtn');
+  if (supported) {
+    var actions = document.createElement('div');
+    actions.id = 'startActions';
+    var noMic = document.createElement('button');
+    noMic.id = 'startNoMic';
+    noMic.type = 'button';
+    noMic.innerHTML = 'No mic<small>不開麥克風</small>';
+    noMic.addEventListener('click', function () { beginStory(false); });
+    startBtn.innerHTML = '▶ Start 開始<small>Always listening · 一直聽</small>';
+    actions.append(startBtn, noMic);
+    var privacy = document.createElement('div');
+    privacy.id = 'micPrivacy';
+    privacy.textContent = 'Your browser may process speech online. 瀏覽器可能會在線上處理語音。';
+    startBtn.setAttribute('aria-describedby', privacy.id);
+    startEl.append(actions, privacy);
+  } else {
+    micBtn.classList.add('unavailable');
+    if (alwaysBtn) alwaysBtn.classList.add('unavailable');
+  }
+  startBtn.addEventListener('click', function () { beginStory(supported); });
 
   prevBtn.disabled = true;
   updateDots();
@@ -1130,7 +1159,7 @@
     get mode() { return mode; },
     get listening() { return recRunning; },
     get audioPlaying() { return audioPlaying; },
-    supported: supported,
+    get supported() { return supported; },
     classify: classify,
     classifyAlts: classifyAlts,
     pageEchoes: pageEchoes,

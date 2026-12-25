@@ -86,6 +86,21 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
   box-shadow: 0 7px 0 #b04a26, 0 10px 20px rgba(90,61,43,.25); }
 #startBtn:active { transform: translateY(5px); box-shadow: 0 2px 0 #b04a26; }
 
+/* The primary Start action includes the mic. Both options take one tap. */
+#start:has(#startActions) { gap: clamp(9px, 2.5vh, 18px); }
+#start:has(#startActions) #startCover { max-height: min(72%, calc(100% - 106px)); }
+#startActions { display: flex; align-items: stretch; gap: 14px; flex: none; }
+#startActions button {
+  padding: clamp(6px, 1.4vh, 13px) clamp(20px, 4vw, 44px);
+  font-size: clamp(19px, 3.2vw, 31px); line-height: 1.15; font-weight: 850;
+  border-radius: 999px; white-space: nowrap;
+}
+#startActions #startBtn { background: #c34e26; box-shadow: 0 4px 0 #943a1a; }
+#startActions small { display: block; margin-top: 3px; font-size: clamp(13px, 1.65vw, 17px); font-weight: 700; }
+#startNoMic { background: #fffaf0; border: 2px solid #e4caa5; box-shadow: 0 3px 0 #d9b98e; color: #694632; }
+#startActions button:active { transform: translateY(3px); box-shadow: none; }
+#micPrivacy { color: #725539; font-size: clamp(11px, 1.45vw, 15px); text-align: center; line-height: 1.3; }
+
 #rotate { display: none; position: fixed; inset: 0; z-index: 30; background: #fbf3e1; align-items: center; justify-content: center;
   text-align: center; font-size: 26px; font-weight: 800; line-height: 1.5; }
 @media (orientation: portrait) { #rotate { display: flex; } }
