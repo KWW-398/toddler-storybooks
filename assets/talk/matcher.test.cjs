@@ -16,7 +16,7 @@ function check(s) {
   seen.add(key);
   const p=page(s);
   expect(s,p.words,-1);
-  for(const ignore of ['',null,'  ','Um','Which one?','...','Who should go?']) expect(s,ignore,-1);
+  for(const ignore of ['',null,'  ','Um','Again!','HOME.','Which one?','...','Who should go?']) expect(s,ignore,-1);
   if(p.choices.length===2) expect(s,p.choices.map(a=>a[0]).join(' or '),-1);
   p.choices.forEach(([label,node,change],idx)=>{
     buttons++;
@@ -36,14 +36,14 @@ const sample=[
  [0,'stop',-1,'no','can I ride too','no hugs','no hug'],
  [0,'hoot',0,'okay','come on in'],
  [0,'hug',0,'yes','There is room!'],
- [0,'ride',0,'to the pond','pon','Lets go swimming at the pond'],
+ [0,'ride',0,"Duck's home",'to the pond','pon','Lets go swimming at the pond'],
  [0,'ride',1,'bear house','let’s go to Bear’s house','bare','see the bear','pond, I mean, Bear'],
  [0,'ride',-1,'Where should we go?','pond bear','water or house','I don’t want the pond'],
  [0,'ready',0,'go go go','ready set GO!','Let’s go'],
  [0,'ready',1,'No, wait','hold on!','not yet','don’t go','stop'],
  [0,'wait',0,'go train go','Go now!','I’m ready'],
  [0,'wait',-1,'stop','wait','not yet','don’t go'],
- [0,'arrive',0,'again','more please','one more time'],
+ [0,'arrive',0,'another ride','more please','one more time'],
  [0,'arrive',1,'all done','no more rides','bye bye','goOdBye'],
  [1,'start',0,'No, Bear!','No. It’s a boot','shoe','that’s not a hat'],
  [1,'start',1,'nice','yes','a silly hat','looks great'],

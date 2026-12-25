@@ -5,7 +5,7 @@ function storySpeech({report, reply, voiceChanged}) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const Context = window.AudioContext || window.webkitAudioContext;
   const supported = !!(Recognition && window.isSecureContext);
-  let ctx, playing, ticket = 0, session, pending, timer, timeout, interimTimer;
+  let ctx, playing, ticket = 0, session, pending, timer, timeout, interimTimer, endTimer;
   let enabled = false, busy = false, canAnswer = false, idleCount = 0;
   let warning = '', micProblem = '', active = false, paused = false;
   const files = new Map();
@@ -47,43 +47,50 @@ function storySpeech({report, reply, voiceChanged}) {
     }
   }
   function reset() {
+    clearTimeout(endTimer);
     ++ticket;
     stopRec(); stopPlayer();
     busy=false; pending=null;
   }
   function setMic(on) {
     enabled=!!(on&&supported);
-    if (!enabled) stopRec();
+    if (!enabled) {clearTimeout(endTimer);stopRec();}
     voiceChanged(enabled);
   }
   function listenSoon(ms) {
     stopRec();
-    if (!enabled || !active || busy || paused || !canAnswer || document.hidden) return;
+    if (!enabled || !active || busy || paused || document.hidden) return;
     const id=ticket;
     timer=setTimeout(()=>{if (ticket===id) hear(false);},ms);
+  }
+  function finish() {
+    setMic(false);
+    report(warning || 'The end · 故事結束');
   }
   function waitForChild() {
     busy=false;
     if (!active || paused) return;
     if (!canAnswer) {
-      setMic(false);
-      report(warning || 'The end · 故事結束'); return;
+      // A voice session gets one short command window after the final line.
+      if (!enabled) return finish();
+      endTimer=setTimeout(finish,15000);
     }
     if (!enabled) {
       report(micProblem || warning || 'Tap a reply · 點選回答', micProblem ? 'retry' : undefined);
       return;
     }
-    report('Your turn · 換你了');
+    report(canAnswer?'Your turn · 換你了':'Say “again” or “home”');
     listenSoon(220);
   }
   function failMic(message) {
+    if (!canAnswer) return finish();
     setMic(false);
     micProblem=message;
     if (pending) { const go=pending; pending=null; go(); }
     else if (!busy) report(message, 'retry');
   }
   function hear(prime) {
-    if (!enabled || busy || paused || !canAnswer || document.hidden) return;
+    if (!enabled || busy || paused || document.hidden) return;
     stopRec();
     const id=ticket;
     let r, heard=false, started=false, interim='';
@@ -91,8 +98,8 @@ function storySpeech({report, reply, voiceChanged}) {
     const retry=()=>{
       if (!valid()) return;
       stopRec();
-      if (++idleCount>=3) return failMic('Tap to keep listening · 繼續聽');
-      report(heard?'Try one reply or tap · 說一個答案':'Your turn · 換你了');
+      if (++idleCount>=3) return !canAnswer ? finish() : failMic('Tap to keep listening · 繼續聽');
+      report(!canAnswer?'Say “again” or “home”':heard?'Try one reply or tap · 說一個答案':'Your turn · 換你了');
       listenSoon(heard?270:450);
     };
     const ready=()=>{
@@ -104,14 +111,14 @@ function storySpeech({report, reply, voiceChanged}) {
         if (go) go();
         return;
       }
-      report(warning ? 'Listening · Audio unavailable' : 'Listening · 請說','live');
+      report(!canAnswer?'Listening · “again” or “home”':warning ? 'Listening · Audio unavailable' : 'Listening · 請說','live');
       timeout=setTimeout(retry,16000);
     };
     const respond=(phrases,final)=>{
       if (!valid() || prime) return;
       heard=true;
       if (reply(phrases,final)) return;
-      report('Listening · Say one choice or tap', 'live');
+      report(canAnswer?'Listening · Say one choice or tap':'Listening · “again” or “home”', 'live');
     };
     try {
       r=new Recognition(); session=r;
@@ -187,7 +194,6 @@ function storySpeech({report, reply, voiceChanged}) {
   }
   function turn(lines,answer,prime=false,after=()=>{}) {
     reset(); active=true; paused=false; canAnswer=answer; warning=''; idleCount=0;
-    if (!canAnswer) setMic(false);
     const id=ticket;
     const run=i=>{
       if (id!==ticket || paused) return;
@@ -213,7 +219,7 @@ function storySpeech({report, reply, voiceChanged}) {
     } else run(0);
   }
   function mic(on) {
-    if (!active || paused || !canAnswer) return;
+    if (!active || paused || (on && !canAnswer)) return;
     unlock();
     micProblem=''; idleCount=0; setMic(on);
     if (!on && pending) {const go=pending; pending=null; go();}

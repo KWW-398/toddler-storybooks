@@ -23,6 +23,7 @@
   'A wave!':'👋','Knock, knock!':'✊','It’s me!':'🙋','Someone else!':'🎭','Good night!':'⭐'
  };
  function voiceChanged(on) {
+   mic.hidden=!speech.supported||(ended()&&!on);
    mic.setAttribute('aria-pressed',String(on));
    mic.dataset.live='false';
    $('micLabel').textContent=on?'Mic on':'Mic off';
@@ -35,16 +36,18 @@
    $('micLabel').textContent=mode==='live'?'Listening':speech.on?'Mic on':'Mic off';
  }
  function reply(phrases,final) {
-   if (!started||ended()||!speech.on||$('guide').open) return false;
+   if (!started||!speech.on||$('guide').open) return false;
    const first=clean(phrases[0]);
    if (!first || first===clean(now) || first===clean(page(state).words)) return false;
    if (final) {
+     // Only the top, complete phrase can take the reader away from the story.
+     if (first==='home') {speech.pause();location.assign($('home').href);return true;}
+     if (/^(?:again|replay|repeat|say (?:it |that )?again|read again|once again)$/.test(first)) {narrate();return true;}
      if (/^(?:please )?(?:turn (?:the )?(?:mic|microphone|voice) off|(?:voice|mic|microphone) off|stop listening)$/.test(first)) {speech.mic(false);return true;}
      if (/^(?:go back|back|previous|previous page|go back please)$/.test(first)&&history.length) {back();return true;}
      if (/^(?:start over|restart|from the beginning)$/.test(first)) {restart();return true;}
-     if (/^(?:replay|repeat|say (?:it |that )?again|read again|once again)$/.test(first)||
-         (first==='again'&&state.node!=='arrive'&&state.node!=='duckHi')) {narrate();return true;}
    } else if (state.node==='you'||!page(state).choices.some(c=>clean(c[0])===first)) return false;
+   if (ended()) return false;
    // Only consider alternatives for short, unambiguous answers.
    let pick=matchReply(state,phrases[0]);
    if (pick<0 && final && !first.includes(' ') && !/^(?:no|not|dont|yes|stop|either|or|which)$/.test(first)) {
@@ -121,7 +124,7 @@ return ['duck','duckHi','bear','bearHi','come','end'].includes(n)?(n==='end'?'Du
    $('back').disabled=!history.length;
    $('hint').hidden=!cue(state)||!sound;
    $('again').disabled=!sound;
-   mic.hidden=!speech.supported||ended();
+   mic.hidden=!speech.supported||(ended()&&!speech.on);
    actions.replaceChildren();
    if (ended()) {
      button('Read again',restart);

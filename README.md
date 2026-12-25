@@ -14,6 +14,8 @@ Tap **▶ Start 開始** to open a page-turning story full-screen with **Always 
 
 Say **“next”**, **“next page”**, or **“forward”** to go forward. Say **“back”**, **“go back”**, or **“previous page”** to go back. You can also swipe or use the arrow keys. Narrated pages play automatically.
 
+Say **“again”** to replay the current page without changing your place, or **“home”** to stop playback and listening and return to the bookshelf. Say either word by itself. If the narrator says the same word on that page, wait a second after the narration ends. For pages with text but no recording, “again” uses the device’s English voice when available. Image-only parent notes have no narration.
+
 Tap the picture to show controls for four seconds. Tap **Always listening** to turn the microphone off, or **Voice 語音** to listen only after narration. **Again** replays the page. **Mama 媽媽** and **Papa 爸爸** switch narrators where available.
 
 Use landscape orientation. You can also add the bookshelf to the home screen on your iPad or Android device.
@@ -47,7 +49,7 @@ narration is ignored while it plays and for 1 s after it ends. "Next" and "back"
 The three "Talk together" shelf entries use the companion reader under `assets/talk/`. Each has a separate page and cover in `books/`. The other books use the original reader.
 
 * Choose **Start with voice** and grant mic permission, or **Read & tap** to use just the buttons. The speaker toggles narration. The mic is opt-in and pauses while the characters speak.
-* Wait for **Listening** before answering. Say one option, a short English phrase, "replay", "go back", "start over" or "mic off". The current page stays put after silence or a missed choice. Use the choices at any time. The last scene switches off voice input.
+* Wait for **Listening** before answering. Say **“again”** to repeat the scene or **“home”** to return to the bookshelf. You can also say one option, a short English phrase, “replay”, “go back”, “start over” or “mic off”. The current page stays put after silence or a missed choice. Use the choices at any time. With voice on, the last scene listens for commands for up to 15 seconds after the final line, then turns the mic off.
 * Duck is a part for the grown-up. The storyteller describes the scene aloud and the grown-up can read the displayed Duck lines. Bear and Little Rabbit have recorded dialogue. The info button shows a tip for the current turn and an optional manual microphone pause for Duck’s lines.
 * The browser supplies speech recognition and may use an online service. These pages do not store speech, send it to an application backend or keep a transcript. Where recognition is unavailable the buttons still work. Use HTTPS or localhost for testing.
 

@@ -6,7 +6,8 @@ function matchReply(s, text) {
     return value.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   }
   let t = normalize(text);
-  if (!t || !/[a-z]/.test(t)) return -1;
+  // Reader controls are never answers, including in lower-ranked alternatives.
+  if (!t || !/[a-z]/.test(t) || t==='again' || t==='home') return -1;
   if (typeof page === 'function') {
     const current = page(s);
     if (!current || !current.choices.length || t === normalize(current.words)) return -1;

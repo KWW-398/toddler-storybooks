@@ -55,7 +55,7 @@
   var mode = 'off';
 
   // Reuse each book's controls in one row below the picture, including the
-  // read-together book, which hides Replay and has its own listening prompt.
+  // read-together book, which has its own listening prompt.
   var reader = $('reader'), stage = $('stage'), bar = $('bottombar');
   bar.insertBefore(prevBtn, bar.firstChild);
   bar.appendChild(listen);
@@ -170,9 +170,15 @@
     return a[voice] || a.female || a.male || null;
   }
 
+  var spokenPage = null;
   function stopAudio() {
     playToken++;
     audioPlaying = false;
+    if (spokenPage) {
+      spokenPage.onend = spokenPage.onerror = null;
+      spokenPage = null;
+      window.speechSynthesis.cancel();
+    }
     stopWA();
     try { player.pause(); } catch (e) {}
     if (typeof stopVideoSound === 'function') stopVideoSound();
@@ -217,7 +223,8 @@
     stopAudio();
     var token = playToken;
     var src = audioFor(idx);
-    replayBtn.disabled = !src;
+    replayBtn.disabled = !src && !canSpeakPage();
+    if (!replayBtn.disabled) replayBtn.hidden = false;
     if (!src) { audioFinished(token); return; }
     audioPlaying = true;
     if (mode === 'turn') pauseRecForAudio();   // in "turn" mode the book must not hear itself
@@ -505,14 +512,47 @@
 
   prevBtn.addEventListener('click', function () { goPrev(); });
   nextBtn.addEventListener('click', function () { goNext(); });
-  replayBtn.addEventListener('click', function () { if (HOLD) resetHold(); playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); });
+  // Only an explicit replay reads a text-only page aloud.
+  function canSpeakPage() {
+    return !!(pages[idx].text && window.speechSynthesis && window.SpeechSynthesisUtterance);
+  }
+  function speakPage() {
+    stopAudio();
+    narrIdx = idx;
+    var token = playToken;
+    function done(event) {
+      if (token !== playToken) return;
+      spokenPage = null;
+      if (event.type === 'error') flashMsg('Voice unavailable');
+      audioFinished(token);
+    }
+    audioPlaying = true;
+    if (mode === 'turn') pauseRecForAudio();
+    updateListen();
+    try {
+      spokenPage = new SpeechSynthesisUtterance(pages[idx].text);
+      spokenPage.lang = 'en-US';
+      spokenPage.onend = spokenPage.onerror = done;
+      window.speechSynthesis.speak(spokenPage);
+    } catch (e) { done({ type: 'error' }); }
+  }
+  function replayPage() {
+    if (HOLD) resetHold();
+    if (!audioFor(idx) && !grokNarrates(idx)) {
+      if (canSpeakPage()) { speakPage(); return; }
+      flashMsg('No narration');
+    }
+    playPage();
+    if (!(vid && videoNarrates(idx))) updateVideo(true);
+  }
+  replayBtn.addEventListener('click', replayPage);
 
   document.addEventListener('keydown', function (e) {
     if (!started) return;
     if (e.key === ' ' && e.target.id === 'fullscreenBtn') return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goNext(); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPrev(); }
-    else if (e.key === ' ' || e.key === 'r') { e.preventDefault(); playPage(); }
+    else if (e.key === ' ' || e.key === 'r') { e.preventDefault(); replayPage(); }
   });
 
   // swipe
@@ -655,9 +695,11 @@
     return choiceIn(t, i).length > 1;          // names both options: the question, not a choice
   }
 
-  // Classify one transcript: returns {cmd:'next'|'prev', word} or null.
+  // Replay and exit require the whole phrase. "Toys go home" is story text.
   function classifyOne(t) {
-    var s = norm(t);
+    var s = norm(t), phrase = s.trim();
+    if (phrase === 'home') return { cmd: 'home', word: phrase };
+    if (phrase === 'again' || phrase === 'read again') return { cmd: 'again', word: phrase };
     var b = lastMatch(BACK_RE, s), n = lastMatch(NEXT_RE, s);
     if (BRANCH && b.pos < 0 && n.pos < 0 && isChoice(idx)) {
       var hits = choiceIn(t, idx);
@@ -670,10 +712,11 @@
     if (b.pos >= 0 && b.pos >= n.pos) return { cmd: 'prev', word: b.word };
     return { cmd: 'next', word: n.word };
   }
-  // Across alternatives: the first (most confident) alternative that contains a command wins.
+  // Only the top transcript may trigger replay or exit. Other commands can use alternatives.
   function classifyAlts(alts) {
     for (var i = 0; i < alts.length; i++) {
       var c = classifyOne(alts[i]);
+      if (i && c && (c.cmd === 'again' || c.cmd === 'home')) continue;
       if (c) { c.alt = i; return c; }
     }
     return null;
@@ -691,6 +734,7 @@
       return !!v && (v.page === idx || textHasVerb(txt, v));
     }
     var s = norm(txt);
+    if (cmd === 'home' || cmd === 'again') return s.indexOf(' ' + cmd + ' ') >= 0;
     return lastMatch(cmd === 'prev' ? BACK_RE : NEXT_RE, s).pos >= 0;
   }
 
@@ -748,7 +792,7 @@
     var reading = mode === 'turn' && (audioPlaying || pausedForAudio);
     listen.classList.toggle('reading', !!reading);
     if (mode === 'always') {
-      listenText.textContent = recRunning || recStarting ? (VERB_BOOK ? 'Always listening · 一直聽 · say a verb, “next” or “back”' : 'Always listening · 一直聽 · say “next” or “back”')
+      listenText.textContent = recRunning || recStarting ? 'Always listening · 一直聽 · ' + (VERB_BOOK ? 'say a verb, ' : 'say ') + '“next”, “back”, “again” or “home”'
         : 'Always listening · 一直聽 · reconnecting…';
     } else {
       listenText.textContent = reading ? 'Listening after the story… 讀完再說'
@@ -802,6 +846,8 @@
           if (i === utt.index && r.isFinal) utt.final = true;
           continue;
         }
+        var control = c.cmd === 'again' || c.cmd === 'home';
+        if (control && !r.isFinal) continue;  // wait for the whole utterance
         if (!isNewForUtterance(i, r, alts[0])) { dbg('heard ' + heard + ' -> ' + c.cmd + ' (already acted on this utterance)'); if (r.isFinal) utt.final = true; continue; }
         if (c.cmd.indexOf('choice:') === 0) {
           // choices: never while this page's narration is playing, and only after its question has been spoken
@@ -810,7 +856,8 @@
           if (audioEndedIdx === idx && Date.now() - audioEndedAt < CHOICE_TAIL_MS) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (tail echo)'); continue; }
         }
         if (mode === 'turn' && (audioPlaying || pausedForAudio)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page is reading)'); continue; }
-        if (mode === 'always' && audioPlaying && pageEchoes(c.cmd)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page text echo)'); continue; }
+        var controlTail = control && audioEndedIdx === idx && Date.now() - audioEndedAt < 1000;
+        if (mode === 'always' && (audioPlaying || controlTail) && pageEchoes(c.cmd)) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (page text echo)'); continue; }
         if (c.cmd.indexOf('verb:') === 0 && c.page === idx && audioPlaying) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (same verb, page still reading)'); continue; }
         // tail echo: the recognizer can deliver the end of the narration just after playback stopped
         if (mode === 'always' && c.cmd.indexOf('verb:') === 0 && c.page === idx && audioEndedIdx === idx && Date.now() - audioEndedAt < 1000) { dbg('heard ' + heard + ' -> ' + c.cmd + ' ignored (tail echo)'); continue; }
@@ -937,13 +984,26 @@
 
   function handleCommand(cmd) {
     lastAct = { cmd: cmd, time: Date.now() };
+    if (cmd === 'home') {
+      setMode('off');
+      if (HOLD) resetHold();
+      stopAudio();
+      hideVideo();
+      location.assign($('home').href);
+      return;
+    }
     if (mode === 'turn') stopRec();   // drop buffered results; restarts after the new page is read
+    if (cmd === 'again') {
+      flashMsg('Again!\n再一次！');
+      replayPage();
+      return;
+    }
     // in always mode recognition keeps running; resultIndex tracking prevents a second fire
     if (cmd.indexOf('verb:') === 0) {
       var v = verbByName(cmd.slice(5));
       if (!v) return;
       flashMsg(v.verb.charAt(0).toUpperCase() + v.verb.slice(1) + '!\n' + v.zh);
-      if (idx === v.page) { playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); }   // same verb again: say the sentence again
+      if (idx === v.page) replayPage();   // same verb again: say the sentence again
       else show(v.page);
       return;
     }
@@ -1018,6 +1078,7 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       stopRec();
+      if (spokenPage) stopAudio();
       if (vid && !vid.hidden) pauseVideoQuietly();
       if (audioPlaying && !player.paused) { pausedByHide = true; try { player.pause(); } catch (e) {} }
     } else {
