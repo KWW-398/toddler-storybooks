@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fff9e9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="../../favicon.png">
+<link rel="preload" as="image" href="img/page00.webp">
+<title>Bunny’s Picnic Rescue · 小兔子的野餐救援行動</title>
+<style>:root {
+  color-scheme:light; --ink:#183f37; --blue:#126952; --paper:#fff9e9; --muted:#536980;
+  --safeT:max(12px,env(safe-area-inset-top)); --safeB:max(12px,env(safe-area-inset-bottom));
+  --safeL:max(12px,env(safe-area-inset-left)); --safeR:max(12px,env(safe-area-inset-right));
+  font-family:"Avenir Next",ui-rounded,"Trebuchet MS","PingFang TC",system-ui,sans-serif;
+  color:var(--ink);background:var(--paper)
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body,h1,h2,h3,p{margin:0}
+[hidden],svg.icons{display:none!important}
+body.reading,body:has(dialog[open]){overflow:hidden}
+a,button,select,input{touch-action:manipulation;color:inherit;font:inherit;cursor:pointer}
+a,button{display:inline-flex;align-items:center;justify-content:center;gap:.48em;min-height:44px;text-decoration:none;font-weight:750;border:0;border-radius:17px;background:none;padding:8px 13px}
+button:active:not(:disabled),a:active{filter:brightness(.92)}
+:focus-visible{outline:4px solid #ed983b;outline-offset:2px}
+button:disabled{opacity:.58;cursor:default}
+button small,a small{font-weight:600;font-size:.83em}
+svg{width:1.35em;height:1.35em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;flex:none}
+#welcome{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:radial-gradient(ellipse at 1% 56%,#ffedbf82,transparent 52%),var(--paper)}
+header{flex:none;max-width:1460px;margin:0 auto;width:100%;display:flex;align-items:center;justify-content:space-between;padding:max(20px,var(--safeT)) max(3vw,var(--safeR)) 0 max(3vw,var(--safeL))}
+.light{font-size:16px;background:#fffef78a;border:1.5px solid #e6dac6;border-radius:30px}
+.spread{flex:1;width:min(1300px,100%);align-self:center;display:grid;grid-template-columns:1.34fr 1fr;align-items:center;padding:32px max(4vw,var(--safeR)) max(7vh,var(--safeB)) max(4vw,var(--safeL));gap:clamp(28px,5vw,85px)}
+.cover{position:relative;transform:rotate(-2deg);filter:drop-shadow(0 13px 14px #61402223)}
+.cover:before,.cover:after{content:"";position:absolute;inset:0;background:#f2bb42;border-radius:7%;transform:rotate(5deg)}
+.cover:after{inset:auto auto -28px 16%;background:#ef8157;border-radius:0;width:7%;height:45px;clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%);transform:rotate(-4deg)}
+.cover img{width:100%;height:auto;display:block;position:relative;z-index:1;border:clamp(6px,.8vw,13px) solid #fffef9;border-radius:7%;box-shadow:0 2px 5px #92540827}
+.kicker{display:flex;align-items:center;gap:10px;color:#a1461d;text-transform:uppercase;font-size:clamp(12px,1.2vw,15px);font-weight:850;letter-spacing:.12em}
+.kicker i{width:1.35em;aspect-ratio:1;background:#ffb829;clip-path:polygon(50% 0,64% 32%,100% 38%,74% 63%,80% 100%,50% 83%,20% 100%,26% 63%,0 38%,36% 32%)}
+h1{font-size:clamp(30px,3.95vw,55px);margin:.2em 0 .1em;line-height:1.15;letter-spacing:-.046em;font-weight:900}
+.chinese{font-size:clamp(19px,1.88vw,26px);letter-spacing:.045em;font-weight:700;color:#9b471e}
+#modes,#switchModes{display:flex;gap:10px;margin:clamp(18px,3.5vh,32px) 0 0}
+[data-mode]{flex:1;font-size:clamp(15px,1.45vw,20px);border:2px solid #ded8c9;background:#fffef9;min-height:74px;padding:8px 4px;border-radius:18px}
+[data-mode] small{display:block;font-size:13px;margin-top:1px}
+[data-mode] svg{color:#cb4d36}
+[data-mode="story"] svg{color:var(--blue)}
+[data-mode="talk"] svg{color:#008772}
+[data-mode][aria-pressed=true]{background:#e3f3e5;color:#195849;border-color:#126952;box-shadow:0 2px #126952}
+#description{font-size:clamp(15px,1.32vw,18px);color:#3b564c;line-height:1.35;margin:16px 0;min-height:2.7em}
+.starts,.links{display:flex;gap:10px}
+.starts button{min-height:58px;font-size:clamp(15px,1.5vw,20px);flex:auto}
+.primary,#next,#restart{color:white;background:var(--blue);box-shadow:0 4px #124e42}
+#silentMic,.outline{background:#fffdf7;border:2px solid #c6d3df;box-shadow:0 3px #c6d3df}
+.links{justify-content:space-between;gap:0;margin:12px 0 4px}
+.links button{font-size:clamp(13px,1.1vw,16px);padding:6px 1px;color:#225e51}
+.privacy{font-size:13px;color:var(--muted);line-height:1.5}
+@media(max-width:810px) and (orientation:portrait){
+ header{padding:var(--safeT) 4% 0}
+ .spread{display:flex;flex-direction:column;justify-content:center;gap:clamp(22px,4vh,40px);padding:22px 6vw var(--safeB)}
+ .cover,.intro{width:min(100%,510px)}.cover{width:min(95%,510px)}
+ .cover:after{height:28px;bottom:-18px}
+ h1{font-size:clamp(29px,8.9vw,48px)}
+ .kicker{letter-spacing:.095em}
+ [data-mode]{min-height:64px}
+ #description{margin:12px 0;min-height:0}
+ .starts button{min-height:52px;padding:6px 8px}
+ .links{margin-top:8px}
+ .light{font-size:14px;padding:8px 11px}
+}
+@media(orientation:landscape) and (max-height:570px){
+ header{padding:5px var(--safeR) 0 var(--safeL)}
+ .light{min-height:36px;font-size:13px;padding:4px 10px}
+ .spread{padding:7px max(3vw,var(--safeR)) var(--safeB) max(3vw,var(--safeL));grid-template-columns:1fr minmax(300px,1fr);gap:4vw}
+ .cover{max-width:63vh;justify-self:center}.cover:after{height:22px;bottom:-14px}
+ .kicker,.chinese{display:none}
+ h1{font-size:clamp(24px,3.8vw,38px);margin:0}
+ #modes{margin-top:10px;gap:6px}
+ [data-mode]{min-height:48px;font-size:14px;padding:4px}
+ [data-mode] small{font-size:11px}
+ #description{font-size:14px;margin:9px 0;min-height:0}
+ .starts button{font-size:15px;min-height:42px;padding:4px 7px}
+ .links{margin:5px 0 1px}.links button{min-height:34px;font-size:13px}
+ .privacy{font-size:11px}
+}
+@media(max-width:360px){.links button{font-size:12px}#modes{gap:6px}.light small{display:none}}
+/* The drawing always fits in the viewport. All controls sit over the margins. */
+#reader{position:fixed;inset:0;background:#102c2a;isolation:isolate;color:#fff;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#reader:fullscreen{width:100vw;height:100vh}
+#stage{position:absolute;inset:0;display:grid;place-items:center;touch-action:pan-y pinch-zoom}
+#picture{position:relative;width:min(100vw,178.11vh);width:min(100vw,178.11dvh);aspect-ratio:830 / 466}
+#art{display:block;width:100%;height:100%;object-fit:contain}
+#target{position:absolute;border-radius:35%;color:transparent;min-height:0;padding:0}
+#target:active{background:#ffffff2b}
+#track{position:absolute;top:0;height:3px;width:100%;background:#06152424}
+#progress{background:#ffd359;height:100%}
+#topbar,#nav,#finish{display:flex;align-items:center;gap:9px;justify-content:center}
+#topbar{position:absolute;inset:var(--safeT) var(--safeR) auto var(--safeL)}
+#reader button,.sheetTop button{border-radius:100px}
+#reader .chrome button,#finish button{color:white;background:#082e2aee;min-height:46px;min-width:46px;padding:10px 13px;font-size:16px;border:1px solid #ffffff45;box-shadow:0 2px 5px #03122235}
+#reader .chrome button:has(svg:only-child){padding:10px}
+#reader .chrome #next,#finish #restart{background:#126952}
+#reader .chrome #pause{background:#ffcf59;color:#173348}
+#reader .chrome #mic[aria-pressed=true],#listenDot{background:#006956}
+.spacer{flex:1}
+#listenDot{display:flex;align-items:center;gap:4px;position:absolute;top:var(--safeT);right:var(--safeR);padding:6px 9px;color:white;font-size:12px;font-weight:700;border-radius:100px;pointer-events:none}
+#reader.visible #listenDot,#reader:not(.visible) .chrome{display:none}
+#bottom{position:absolute;bottom:var(--safeB);left:var(--safeL);right:var(--safeR);display:flex;flex-direction:column;gap:12px;align-items:center;pointer-events:none}
+#bottom button{pointer-events:auto}
+#words{display:flex;align-items:center;justify-content:center;gap:14px;max-width:100%}
+#caps{background:#0a2725ea;border-radius:22px;text-align:center;line-height:1.22;padding:.42em .85em;font-size:clamp(22px,min(3.15vw,5vh),42px);font-weight:750;text-wrap:balance;max-width:32em}
+#mandarin{font-size:.76em;color:#ffe6ad;margin-top:.24em;font-weight:600}
+#mandarin:empty,#english:empty{display:none}
+#reader #reply{background:#ffda68;box-shadow:0 4px #d68829,0 5px 14px #452b0e38;color:#142e4b;border:2px solid white;padding:9px 25px;border-radius:24px;display:flex;flex-direction:column;gap:2px;min-width:128px;max-width:50%;font-size:clamp(21px,min(3.2vw,5.25vh),36px);line-height:1.15;text-wrap:balance;font-weight:850}
+#cue{font-size:13px;font-weight:700;color:#74410c}
+#modelZh{font-size:.7em}
+#status{position:absolute;top:calc(var(--safeT) + 55px);left:50%;transform:translateX(-50%);border-radius:18px;background:#102c45ee;text-align:center;font-size:15px;color:white;font-weight:650;padding:9px 16px;width:max-content;max-width:90%;pointer-events:none}
+@media(orientation:portrait){
+ #words{flex-direction:column;gap:12px}
+ #bottom{bottom:max(var(--safeB),calc((100dvh - 56.15vw) * .20))}
+ #reader #reply{max-width:95%}#caps{font-size:clamp(19px,4.8vw,32px)}
+}
+@media(max-height:480px),(max-width:550px){
+ #bottom{gap:9px}#words{gap:9px}
+ #reader .chrome button,#finish button{font-size:14px;min-height:42px;min-width:42px;padding:8px 10px}
+ #reader #reply{min-width:104px;font-size:20px;padding:6px 17px}
+ #reader .chrome button:has(svg:only-child){padding:7px}
+ #topbar,#nav,#finish{gap:6px}#cue{font-size:11px}
+ #micLabel{display:none}#status{font-size:13px;top:calc(var(--safeT) + 46px)}
+}
+@media(max-height:480px){
+ #caps{font-size:clamp(17px,4.65vh,21px);padding:.35em .75em}
+ #mandarin{font-size:.8em}
+}
+@media(max-width:420px){#reader #full,#repeat span,#next span{display:none}#finish button{font-size:13px}}
+/* Parent controls and lyric guide */
+dialog{color:var(--ink);border:0;background:var(--paper);max-height:85vh;max-height:85dvh;width:min(94vw,560px);padding:0 20px 22px;border-radius:24px;overscroll-behavior:contain}
+dialog::backdrop{background:#041b37a6}
+.sheetTop{position:sticky;top:0;background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;z-index:1}
+.sheetTop button{background:#e1edf7;min-width:44px;padding:6px}
+h2{font-size:clamp(18px,4vw,23px)}
+h3{margin:20px 0 8px}
+dialog label{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:750;border-bottom:1px solid #e2dccf;padding:10px 0}
+dialog small{font-size:13px;color:#5d6e7b}
+select,input{margin-left:auto;accent-color:var(--blue)}
+select{background:white;border:1px solid #aebfce;border-radius:12px;font-size:15px;font-weight:550;max-width:51%;min-height:44px;padding:6px}
+input{width:23px;height:23px}
+dialog p{font-size:15px;line-height:1.55;color:#40566b;margin-bottom:10px}
+#switchModes{margin:0 0 8px}
+#switchModes button{min-height:48px;font-size:16px}
+#chapterList,#lyricList{display:grid;gap:8px;margin:12px 0}
+#chapterList button,#lyricList button{background:#fffefa;border:1.5px solid #e9ddc7;justify-content:flex-start;text-align:left;gap:13px;font-size:16px;padding:8px}
+#chapterList img{width:24%;border-radius:10px}
+#chapterList button[aria-current=true],#lyricList button.playing{border-color:var(--blue);background:#e8f5ff}
+#lyricList small{display:block;line-height:1.55;font-size:15px;font-weight:550}
+#lyricList svg{margin-left:auto}
+#apply,#bookCover{width:100%;margin-top:6px}
+@media(max-width:420px){dialog label{font-size:14px;flex-wrap:wrap}dialog label small{font-size:12px}select{font-size:13px}}
+.portrait{min-width:0;width:100%;text-align:center;position:relative}
+#animals{position:absolute;z-index:2;inset:1.9%;border-radius:6%;overflow:hidden}
+#animals button{position:absolute;min-height:0;border-radius:28%;padding:0}
+#animals button:active,#animals button:focus-visible{background:#fff6c94d;outline-offset:-4px}
+#hello{margin:30px auto 0;font-size:16px;line-height:1.25;color:#25604d;padding:6px 12px}
+#hello small{padding-left:6px}
+#hello svg{color:#bb562c}
+#english .note{color:#ffda68;text-decoration:underline;text-underline-offset:.15em}
+.kicker{font-size:clamp(12px,1.1vw,14px);color:#9a4726}
+h1{font-size:clamp(32px,3.55vw,51px);line-height:1.12;text-wrap:balance}
+#reader .chrome #mic[aria-pressed=true]{background:#153d32}
+#reader .chrome #mic.live{background:#006956}
+#track{background:#092f2944}
+@media(max-width:810px) and (orientation:portrait){
+ .portrait{width:min(100%,510px)}.cover{margin:auto;width:100%}
+ #hello{font-size:15px;margin-top:16px;min-height:36px}
+ .spread{gap:14px}
+ h1{font-size:clamp(26px,7.45vw,44px)}
+ .kicker{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:570px){
+ .portrait{align-self:center}.cover{width:94%;margin:auto;max-width:91vh}
+ #hello{font-size:13px;margin-top:17px;min-height:30px;padding:3px}
+ h1{font-size:clamp(22px,3.3vw,32px)}
+}
+@media(max-width:375px){
+ .spread{gap:10px}
+ .kicker{font-size:10px}h1{font-size:7.45vw}.chinese{font-size:16px}
+ .links button{font-size:12px}
+}
+</style>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 4v16M7 6v14M11 4v16M15 6l5 14M2 20h20"/></symbol>
+ <symbol id="i-parents" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></symbol>
+ <symbol id="i-song" viewBox="0 0 24 24"><path d="M9 17V6l12-3v12M9 9l12-3"/><ellipse cx="5.8" cy="17.7" rx="3.2" ry="2.7"/><ellipse cx="17.8" cy="15.7" rx="3.2" ry="2.7"/></symbol>
+ <symbol id="i-story" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+ <symbol id="i-talk" viewBox="0 0 24 24"><path d="M8 5h9q4 0 4 4v5q0 4-4 4h-6l-6 3v-4q-2-1-2-4V9q0-4 5-4Z"/><path d="M8 11.5h.2m3.8 0h.2m3.8 0h.2" stroke-width="3"/></symbol>
+ <symbol id="i-back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
+ <symbol id="i-next" viewBox="0 0 24 24"><path d="m10 5 7 7-7 7"/></symbol>
+ <symbol id="i-again" viewBox="0 0 24 24"><path d="M4 11a8.5 8.5 0 1 1 2 7M3 5v6h6"/></symbol>
+ <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/></symbol>
+ <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+ <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+ <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h.2M4 12h.2M4 18h.2M9 6h11M9 12h11M9 18h11"/></symbol>
+ <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+ <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+ <symbol id="i-voice" viewBox="0 0 24 24"><path d="M11 4v16l-6-5H2V9h3ZM15 8q4 4 0 8M18 4q7 8 0 16"/></symbol>
+</svg>
+<main id="welcome">
+ <header>
+  <a class="light" href="../../"><svg><use href="#i-home"/></svg>Bookshelf <small lang="zh-Hant">書架</small></a>
+  <button class="light" id="parents"><svg><use href="#i-parents"/></svg>For parents <small lang="zh-Hant">家長</small></button>
+ </header>
+ <div class="spread">
+  <div class="portrait"><div class="cover">
+   <img id="coverArt" width="830" height="466" alt="Bunny, Bear, Mouse, Fox and Bird ready for their picnic.">
+   <div id="animals" aria-label="Meet the animals"></div>
+  </div>
+  <button id="hello" aria-live="polite"><svg><use href="#i-voice"/></svg><span>Tap a friend <small lang="zh-Hant">點點小動物</small></span></button></div>
+  <section class="intro">
+   <div class="kicker"><i></i>Woodland friends <span>•</span> Book 1</div>
+   <h1>Bunny’s Picnic Rescue</h1>
+   <div class="chinese" lang="zh-Hant">小兔子的野餐救援行動</div>
+   <div id="modes" role="group" aria-label="Reading mode">
+    <button data-mode="song"><svg><use href="#i-song"/></svg><span>Song <small>唱歌</small></span></button>
+    <button data-mode="story" aria-pressed="true"><svg><use href="#i-story"/></svg><span>Story <small>故事</small></span></button>
+    <button data-mode="talk"><svg><use href="#i-talk"/></svg><span>Talk <small>對話</small></span></button>
+   </div>
+   <p id="description" aria-live="polite"></p>
+   <div class="starts">
+    <button class="primary" id="start"><svg><use href="#i-play"/></svg>Start <small>開始</small></button>
+    <button id="silentMic">No mic <small>不開麥克風</small></button>
+   </div>
+   <div class="links"><button id="chapters"><svg><use href="#i-list"/></svg>Chapters 章節</button><button id="lyrics"><svg><use href="#i-song"/></svg>Lyrics 歌詞對照</button></div>
+   <p class="privacy" id="note">Start uses your microphone between lines. Your browser may process speech online. <span lang="zh-Hant">可選擇不開麥克風。</span></p>
+  </section>
+ </div>
+</main>
+<section id="reader" aria-label="Picture book" hidden>
+ <div id="stage">
+  <div id="picture"><img id="art" draggable="false" alt=""><button id="target" hidden></button></div>
+ </div>
+ <div id="track"><div id="progress"></div></div>
+ <div id="topbar" class="chrome">
+   <button id="home" aria-label="Home · Bookshelf" title="Bookshelf"><svg><use href="#i-home"/></svg></button>
+   <button id="menu" aria-label="Modes and chapters" title="Modes and chapters"><svg><use href="#i-list"/></svg><span id="location"></span></button>
+   <div class="spacer"></div>
+   <button id="settings" aria-label="Reading settings"><svg><use href="#i-parents"/></svg></button>
+   <button id="full" aria-label="Toggle full screen"><svg><use href="#i-full"/></svg></button>
+   <button id="mic" aria-label="Microphone"><svg><use href="#i-mic"/></svg><span id="micLabel"></span></button>
+ </div>
+ <span id="listenDot" hidden><svg><use href="#i-mic"/></svg><span>Listening</span></span>
+ <div id="bottom">
+  <div id="words">
+   <div id="caps" aria-live="polite"><div id="english"></div><div id="mandarin" lang="zh-Hant"></div></div>
+   <button id="reply" hidden><span id="cue"></span><span id="model"></span><small id="modelZh" lang="zh-Hant"></small></button>
+   <div id="finish" hidden><button id="restart"><svg><use href="#i-again"/></svg>Read again</button><button id="chooseMode">More 更多</button><button id="shelfEnd"><svg><use href="#i-home"/></svg>Home</button></div>
+  </div>
+  <div id="nav" class="chrome">
+   <button id="back" aria-label="Previous page"><svg><use href="#i-back"/></svg></button>
+   <button id="repeat" aria-label="Again"><svg><use href="#i-again"/></svg><span>Again</span></button>
+   <button id="pause" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+   <button id="translate" aria-label="Read this page in Mandarin">中</button>
+   <button id="next" aria-label="Next page"><span>Next</span><svg><use href="#i-next"/></svg></button>
+  </div>
+ </div>
+ <div id="status" role="status" hidden></div>
+</section>
+<dialog id="sheet">
+ <div class="sheetTop"><h2 id="sheetTitle"></h2><button id="close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+ <section id="prefs" hidden>
+  <label>Subtitles <small>字幕</small><select id="subtitles"><option value="en">English</option><option value="both">English + 中文</option><option value="none">Off 關閉</option></select></label>
+  <label>Read aloud <small>朗讀</small><select id="narration"><option value="en">English</option><option value="both">English + 國語</option><option value="none">Off 關閉</option></select></label>
+  <label>Song melody <small>旋律</small><select id="tune"><option value="echo">After each line 跟唱</option><option value="off">Off 關閉</option></select></label>
+  <label>Listen for <small>辨識語言</small><select id="language"><option value="en-US">English</option><option value="zh-TW">國語</option></select></label>
+  <label>Turn pages <small>翻頁</small><select id="automatic"><option value="yes">Auto 自動</option><option value="no">By hand 手動</option></select></label>
+  <h3>Read together · 親子共讀</h3>
+  <p>On the cover, tap a friend to hear its name. In Song, listen to a line and sing it back with the five notes. Try the same tune for “I want water, please.”</p>
+  <p>Let your child point, tap or say one word. When Bunny struggles with the bottle, try “Help!” Then try “I need help” with a bottle at home.</p>
+  <p lang="zh-Hant">孩子說「水」時，可以接著說「Water. I want water.」指一指或點一下也可以。點「中」就能聽這頁的中文。</p>
+  <p>Tap the picture for controls. Say “next”, “back”, “again” or “home” when the mic is green. Say “home” to return to the bookshelf. In Mandarin, try 「下一頁」、「上一頁」、「再一次」、「回書架」。</p>
+  <p>Voices come from your device. Speech recognition may use your browser’s online service. This book saves no recordings or transcripts.</p>
+  <button class="primary" id="apply">Done 好了</button>
+ </section>
+ <section id="directory" hidden>
+  <div id="switchModes" role="group" aria-label="Choose a mode"></div>
+  <label id="onlyLabel">Only this chapter <small>只讀這一章</small><input type="checkbox" id="only"></label>
+  <div id="chapterList"></div>
+  <p id="chapterNote"></p>
+  <button class="outline" id="bookCover">Return to cover 回封面</button>
+ </section>
+ <section id="guide" hidden>
+  <p>Sing each line to the five notes you hear in Song. Tap any line here to hear its meaning in Mandarin.</p>
+  <div id="lyricList"></div>
+  <p lang="zh-Hant">每句都可以點選聽中文。選「唱歌」模式，跟著圖畫一起唱。</p>
+ </section>
+</dialog>
+<noscript>This picture book needs JavaScript. 請開啟 JavaScript。</noscript>
+<script src="pages.js"></script>
+<script src="mic.js"></script>
+<script src="reader.js"></script>
+</body></html>

@@ -1,5 +1,6 @@
 // Books on the shelf, newest first. To add a book, add one entry here.
 window.BOOKSHELF = [
+  { title: "Bunny’s Picnic Rescue", titleZh: "小兔子的野餐救援行動", cover: "books/bunnys-picnic-rescue/img/page00.webp", href: "books/bunnys-picnic-rescue/" },
   { title: "Wait for Duck!", titleZh: "等等小鴨！", cover: "books/wait-for-duck/cover.svg", href: "books/wait-for-duck/" },
   { title: "Is This My Hat?", titleZh: "這是我的帽子嗎？", cover: "books/is-this-my-hat/cover.svg", href: "books/is-this-my-hat/" },
   { title: "Knock, Knock, Good Night", titleZh: "叩叩，晚安！", cover: "books/knock-knock-good-night/cover.svg", href: "books/knock-knock-good-night/" },
