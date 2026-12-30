@@ -436,7 +436,7 @@ async def main():
             await finish(b,pg,"sit without microphone")
 
         async def run():
-            ver="?v=momo-run2"
+            ver="?v=momo-run3"
             b,pg=await session(timeout=15000,viewport={"width":1440,"height":1100})
             await listening(pg)
             btn=pg.locator('[data-verb="run"]')
@@ -455,7 +455,7 @@ async def main():
                 await at(pg,5)
                 check("voice '"+u+"' jumps to page 5",await video(pg)=="video/run.mp4"+ver)
             await pg.wait_for_function("""() => {const i=document.getElementById('pageImg');
-              return i.complete && i.naturalWidth>0 && i.getAttribute('src')==='img/page05.webp?v=momo-run2';}""")
+              return i.complete && i.naturalWidth>0 && i.getAttribute('src')==='img/page05.webp?v=momo-run3';}""")
             d=await pg.evaluate("""() => {
               const i=document.getElementById('pageImg'), v=document.getElementById('pageVideo');
               const a=i.getBoundingClientRect(), b=v.getBoundingClientRect();
@@ -475,12 +475,12 @@ async def main():
                 check("page 5 displays the rebuilt picture",shown.size==expected_img.size and ImageChops.difference(shown,expected_img).getbbox() is None)
             check("page 5 uses the new English caption",d["w"]==1400 and d["h"]==1028 and d["text"]=="The bunny is running.",d)
             check("page 5 video stays above the bilingual text band",abs(d["videoBottom"]-d["bandTop"])<3,d)
-            check("new run video plays with the Grok voice",d["voice"]=="grok" and not d["muted"] and not d["error"] and d["vw"]==1280 and d["vh"]==704,d)
+            check("new run video plays with the Grok voice",d["voice"]=="grok" and not d["muted"] and not d["error"] and d["vw"]==1280 and d["vh"]==720,d)
             check("run button is highlighted",d["active"],d)
             for g in ["female","male"]:
                 await pg.locator('[data-voice="'+g+'"]').evaluate("e=>e.click()")
                 await pg.wait_for_function("""a => {const p=__reader.player;
-                  return (p.currentSrc||p.src).includes('audio/'+a[0]+'/page05.mp3'+a[1]) && p.currentTime>0;}""",arg=[g,ver],timeout=10000)
+                  return (p.currentSrc||p.src).includes('audio/'+a[0]+'/page05.mp3'+a[1]) && p.currentTime>0;}""",arg=[g,"?v=momo-run2"],timeout=10000)
                 check(g+" narration plays on page 5",await pg.evaluate("document.getElementById('pageVideo').muted"))
             await pg.locator('[data-voice="grok"]').evaluate("e=>e.click()")
             check("switching back restores Grok voice for running",await video(pg)=="video/run.mp4"+ver)
