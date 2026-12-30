@@ -1,0 +1,62 @@
+<!doctype html><meta charset=utf-8><meta name=robots content="noindex,nofollow"><title>Landscape layout test</title>
+<style>iframe{position:fixed;left:0;top:0;visibility:hidden;border:0}body{font:16px system-ui}</style>
+<pre id=log>Running</pre><script src="/books.js"></script><script>
+const log=document.getElementById('log'),fail=[],sizes=[[568,320],[667,375],[740,360],[844,390],[896,414],[932,430],[960,600],[1024,768],[1180,820],[1366,1024]];
+const css="/* Touch landscape: use a single row outside the picture, including in\n   picture mode. Keep the hit target and notch clear at either edge. */\n@media (orientation: landscape) and (any-pointer: coarse),\n       (orientation: landscape) and (max-height: 500px) {\n  body {\n    --voice-top: env(safe-area-inset-top, 0px);\n    --voice-row: calc(48px + var(--voice-top));\n    --voice-left: max(6px, env(safe-area-inset-left));\n    --voice-right: max(6px, env(safe-area-inset-right));\n  }\n  body:has(:is(#storyVoice, #momoHear, #momoApprove):not([hidden])) #reader {\n    top: var(--voice-row);\n    padding-top: 0;\n  }\n  /* Both classic and vocabulary readers can have their own corner styles. */\n  html body :is(#storyVoice, #momoHear):not([hidden]) {\n    position: fixed;\n    inset: calc(var(--voice-top) + 3px) auto auto var(--voice-left) !important;\n    z-index: 19;\n    box-sizing: border-box;\n    height: 42px;\n    min-width: 0;\n    max-width: calc(100% - var(--voice-left) - var(--voice-right) - 52px);\n    padding: 2px 12px 2px 5px;\n    gap: 7px;\n    border-width: 2px;\n    border-radius: 21px;\n    box-shadow: none;\n    overflow: hidden;\n  }\n  html body :is(#storyVoiceApprove, #momoApprove):not([hidden]) {\n    position: fixed;\n    inset: calc(var(--voice-top) + 2px) var(--voice-right) auto auto !important;\n    width: 44px; height: 44px;\n    background: #fff8ea;\n    color: #76533c;\n    z-index: 19;\n  }\n  body :is(#storyVoice, #momoHear) .mh-bunny { width: 30px; height: 32px; }\n  body :is(#storyVoice, #momoHear) .mh-bunny svg { transform: none; }\n  body :is(#storyVoice, #momoHear) .mh-copy {\n    display: grid; align-items: center; column-gap: 10px;\n    grid-template-columns: minmax(0, auto) minmax(0, auto) auto;\n    line-height: 1.1;\n  }\n  body :is(#storyVoice, #momoHear) .mh-word {\n    font-size: clamp(14px, 2vw, 18px) !important;\n    grid-row: 1 / 3;\n  }\n  body :is(#storyVoice, #momoHear) .mh-word span { font-size: 13px; }\n  body :is(#storyVoice, #momoHear) .mh-status { margin: 0; font-size: 13px; }\n  body :is(#storyVoice, #momoHear) .mh-tries { margin: 0; font-size: 11px; grid-area: 2 / 2; }\n  body :is(#storyVoice, #momoHear) .mh-meter { grid-area: 1 / 3 / 3; gap: 3px; }\n  body :is(#storyVoice, #momoHear) .mh-meter i { width: 6px; }\n  body :is(#storyVoice, #momoHear) :is(.mh-word,.mh-status,.mh-tries) {\n    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;\n  }\n\n  /* The two illustrated readers also have a small listening-only badge. */\n  body:has(#storyVoice:not([hidden])) :is(#badge, #listenDot) { display: none !important; }\n  body.picture-mode:not(:has(#storyVoice:not([hidden]))):has(:is(#badge,#listenDot):not([hidden])) #stage {\n    top: calc(40px + var(--voice-top));\n  }\n  body:has(#listenDot) #picture {\n    width: min(100%, 178.11cqh);\n    max-height: 100%;\n    aspect-ratio: 830 / 466;\n  }\n  body:has(#listenDot) #stage { grid-template-rows: minmax(0, 1fr); container-type: size; }\n  /* Keep Talk Together's scrollable text and buttons below the row. */\n  body:has(#tools #mic):has(#storyVoice:not([hidden])) {\n    position: fixed; inset: var(--voice-row) 0 0; overflow-y: auto; padding-top: 0;\n  }\n  body.picture-mode:has(#tools #mic):has(#storyVoice:not([hidden])) main {\n    top: var(--voice-row); padding-top: 0;\n  }\n  /* Miss Sunny uses a separate bilingual question under the video. */\n  body #stage:has(#v0):has(#listen:not([hidden])),\n  body:has(#storyVoice:not([hidden])) #stage:has(#v0) {\n    --video-space: calc(100dvh - var(--voice-row) - 54px - env(safe-area-inset-bottom));\n    top: var(--voice-row); transform: translateX(-50%);\n    height: var(--video-space); width: 100%; overflow: visible;\n  }\n  #stage:has(#v0) #listen:not([hidden]) {\n    left: var(--voice-left); bottom: auto; top: 100%;\n    padding: 3px 10px; max-width: calc(100% - var(--voice-left) - var(--voice-right));\n    animation: none;\n  }\n  #stage:has(#v0) #listen .ear { width: 30px; height: 30px; }\n  #stage:has(#v0) .q span { font-size: 16px; }\n  #stage:has(#v0) .q small { font-size: 13px; }\n}\n";
+let n=0, done=0, before=0;
+const overlaps=(a,b)=>a.width&&a.height&&b.width&&b.height&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
+async function run(book) {
+ const url=new URL(book.href,location.href),raw=await (await fetch(url)).text();
+ const f=document.createElement('iframe');f.width=844;f.height=390;
+ const loaded=new Promise(resolve=>f.onload=resolve);
+ f.srcdoc=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<head>/i,'<head><base href="'+url.href+'">').replace(/<\/head>/i,'<link rel="stylesheet" href="/shared/story-voice.css?v=all1"></head>');
+ document.body.append(f);await loaded;
+ const d=f.contentDocument, q=s=>d.querySelector(s), el=id=>d.getElementById(id), body=d.body;
+ const verb=!!q('link[href*="momo-retry"]'),classic=!!el('frame'),talk=!!el('tools'),sunny=!!el('v0'),wood=!!el('badge'),bunny=!!el('listenDot');
+ const reader=el('reader');
+ for(const id of ['start','welcome','cover','intro'])el(id)?.remove();
+ if(reader)reader.hidden=false;
+ if(classic){
+ const bar=el('bottombar');bar.prepend(el('prev'));bar.append(el('listen'),el('flash'),el('next'));el('replay').hidden=false;
+ const btn=d.createElement('button');btn.id='fullscreenBtn';bar.insertBefore(btn,el('next'));
+ if(verb){const v=d.createElement('div');v.id='verbBar';v.innerHTML='<button class="verbBtn"><span class=ve>Run</span><span class=vz>跑</span></button>'.repeat(8);bar.before(v)}
+ el('pageImg').src='/'+book.cover;
+ }
+ if(talk){el('scene').hidden=false;q('nav').hidden=false;el('actions').innerHTML='<button>Blue</button><button>Red</button>';el('line').textContent='Is this your hat?';el('mic').hidden=false}
+ if(wood){el('badge').hidden=false;el('answers').innerHTML='<button>Yes</button><button>No</button>';el('line').textContent='What do you see?'}
+ if(bunny){el('listenDot').hidden=false;el('reply').hidden=false;el('model').textContent='Thank you!'}
+ if(sunny){el('listen').hidden=false;el('qEn').textContent='Is it messy or clean?';el('qZh').textContent='亂亂的還是乾淨的？';el('fullscreenBtn').hidden=false}
+ const box=d.createElement('div'), check=d.createElement('button');box.id=verb?'momoHear':'storyVoice';check.id=verb?'momoApprove':'storyVoiceApprove';check.textContent='✓';
+ box.className=classic&&!verb?'sv-bottom sv-command':bunny||verb?'':'sv-top';
+ box.innerHTML='<div class="mh-bunny"></div><div class="mh-copy"><div class="mh-word">Next / Back</div><div class="mh-status">I hear you! 我聽到了！</div><div class="mh-meter">'+ '<i></i>'.repeat(7)+'</div><div class="mh-tries">Try 1 of 3</div></div>';
+ (verb?el('frame'):body).append(box,check);
+ if(classic)await el('pageImg').decode().catch(()=>{});
+ const style=d.createElement('style');style.textContent=css.replace('(any-pointer: coarse)','(min-width: 1px)');d.head.append(style);
+ const picture=q('#frame, #picture, #v0, #stage #scene');
+ if(!picture)throw Error('No picture '+book.title);
+ for(const [w,h] of sizes)for(const full of [false,true]){
+ f.width=w;f.height=h;void f.offsetHeight;if(f.contentWindow.innerWidth!==w)throw Error("width "+f.contentWindow.innerWidth);body.classList.toggle('picture-mode',full);
+ if(wood||bunny)reader.classList.toggle(wood?'tools':'visible',!full);
+ if(classic){reader.classList.toggle('wide',w/h>1.8);reader.style.setProperty('--side','100px')}
+ const targets=[picture,...d.querySelectorAll('button:not(#storyVoiceApprove):not(#momoApprove),a,#pageImg,#art,#line,#qEn')];
+ const rect=x=>x.getBoundingClientRect();
+ function checkLayout(){
+ const errors=[];
+ for(const x of [box,check,...d.querySelectorAll('#badge,#listenDot')]){
+ const a=rect(x);if(!a.width||!a.height){if(x===box||x===check)errors.push('missing '+x.id);continue}
+ if(a.left<0||a.top<0||a.right>w||a.bottom>h)errors.push('clipped '+x.id);
+ for(const y of targets)if(overlaps(a,rect(y))) errors.push(x.id+' vs '+(y.id||y.textContent.trim().slice(0,16)));
+ }
+ if(overlaps(rect(box),rect(check)))errors.push('checkmark');
+ if(!rect(picture).height)errors.push('no art');
+ return errors
+ }
+ style.sheet.disabled=true;if(checkLayout().length)before++;
+ style.sheet.disabled=false;const e=checkLayout();n++;
+ if(e.length)fail.push([book.title,w,h,full,...e]);
+ }
+ f.remove();done++;log.textContent=done+' titles, '+n+' layouts, '+fail.length+' failed';
+}
+(async()=>{for(const b of BOOKSHELF)await run(b);
+log.textContent='Complete '+done+' titles, '+n+' layouts. Before '+before+' affected. After '+fail.length+' failed.\n'+fail.slice(0,12).map(x=>x.join(' ')).join('\n')})().catch(e=>log.textContent=e+' '+e.stack)
+</script>
