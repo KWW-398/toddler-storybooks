@@ -23,6 +23,10 @@
   @media (max-width: 760px) {
     #listen.show:not(.always) ~ #dots { display: none; }
   }
+  /* Clear the footer buttons while they are visible. */
+  body:not(.picture-mode) #storyVoice.sv-bottom.sv-command {
+    bottom: calc(env(safe-area-inset-bottom) + clamp(44px, 6vh, 56px) + 21px);
+  }
 </style>
 <script defer src="../../shared/analytics-config.js?v=an3"></script>
 <script defer src="../../shared/analytics.js?v=momo-run2"></script>
