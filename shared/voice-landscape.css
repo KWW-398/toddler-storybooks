@@ -1,0 +1,92 @@
+/* Touch landscape: use a single row outside the picture, including in
+   picture mode. Keep the hit target and notch clear at either edge. */
+@media (orientation: landscape) and (any-pointer: coarse),
+       (orientation: landscape) and (max-height: 500px) {
+  body {
+    --voice-top: env(safe-area-inset-top, 0px);
+    --voice-row: calc(48px + var(--voice-top));
+    --voice-left: max(6px, env(safe-area-inset-left));
+    --voice-right: max(6px, env(safe-area-inset-right));
+  }
+  body:has(:is(#storyVoice, #momoHear, #momoApprove):not([hidden])) #reader {
+    top: var(--voice-row);
+    padding-top: 0;
+  }
+  /* Both classic and vocabulary readers can have their own corner styles. */
+  html body :is(#storyVoice, #momoHear):not([hidden]) {
+    position: fixed;
+    inset: calc(var(--voice-top) + 3px) auto auto var(--voice-left) !important;
+    z-index: 19;
+    box-sizing: border-box;
+    height: 42px;
+    min-width: 0;
+    max-width: calc(100% - var(--voice-left) - var(--voice-right) - 52px);
+    padding: 2px 12px 2px 5px;
+    gap: 7px;
+    border-width: 2px;
+    border-radius: 21px;
+    box-shadow: none;
+    overflow: hidden;
+  }
+  html body :is(#storyVoiceApprove, #momoApprove):not([hidden]) {
+    position: fixed;
+    inset: calc(var(--voice-top) + 2px) var(--voice-right) auto auto !important;
+    width: 44px; height: 44px;
+    background: #fff8ea;
+    color: #76533c;
+    z-index: 19;
+  }
+  body :is(#storyVoice, #momoHear) .mh-bunny { width: 30px; height: 32px; }
+  body :is(#storyVoice, #momoHear) .mh-bunny svg { transform: none; }
+  body :is(#storyVoice, #momoHear) .mh-copy {
+    display: grid; align-items: center; column-gap: 10px;
+    grid-template-columns: minmax(0, auto) minmax(0, auto) auto;
+    line-height: 1.1;
+  }
+  body :is(#storyVoice, #momoHear) .mh-word {
+    font-size: clamp(14px, 2vw, 18px) !important;
+    grid-row: 1 / 3;
+  }
+  body :is(#storyVoice, #momoHear) .mh-word span { font-size: 13px; }
+  body :is(#storyVoice, #momoHear) .mh-status { margin: 0; font-size: 13px; }
+  body :is(#storyVoice, #momoHear) .mh-tries { margin: 0; font-size: 11px; grid-area: 2 / 2; }
+  body :is(#storyVoice, #momoHear) .mh-meter { grid-area: 1 / 3 / 3; gap: 3px; }
+  body :is(#storyVoice, #momoHear) .mh-meter i { width: 6px; }
+  body :is(#storyVoice, #momoHear) :is(.mh-word,.mh-status,.mh-tries) {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* The two illustrated readers also have a small listening-only badge. */
+  body:has(#storyVoice:not([hidden])) :is(#badge, #listenDot) { display: none !important; }
+  body.picture-mode:not(:has(#storyVoice:not([hidden]))):has(:is(#badge,#listenDot):not([hidden])) #stage {
+    top: calc(44px + var(--voice-top));
+  }
+  body:has(#listenDot) #picture {
+    width: min(100%, 178.11cqh);
+    max-height: 100%;
+    aspect-ratio: 830 / 466;
+  }
+  body:has(#listenDot) #stage { grid-template-rows: minmax(0, 1fr); container-type: size; }
+  /* Keep Talk Together's scrollable text and buttons below the row. */
+  body:has(#tools #mic):has(#storyVoice:not([hidden])) {
+    position: fixed; inset: var(--voice-row) 0 0; overflow-y: auto; padding-top: 0;
+  }
+  body.picture-mode:has(#tools #mic):has(#storyVoice:not([hidden])) main {
+    top: var(--voice-row); padding-top: 0;
+  }
+  /* Miss Sunny uses a separate bilingual question under the video. */
+  body #stage:has(#v0):has(#listen:not([hidden])),
+  body:has(#storyVoice:not([hidden])) #stage:has(#v0) {
+    --video-space: calc(100dvh - var(--voice-row) - 54px - env(safe-area-inset-bottom));
+    top: var(--voice-row); transform: translateX(-50%);
+    height: var(--video-space); width: 100%; overflow: visible;
+  }
+  #stage:has(#v0) #listen:not([hidden]) {
+    left: var(--voice-left); bottom: auto; top: 100%;
+    padding: 3px 10px; max-width: calc(100% - var(--voice-left) - var(--voice-right));
+    animation: none;
+  }
+  #stage:has(#v0) #listen .ear { width: 30px; height: 30px; }
+  #stage:has(#v0) .q span { font-size: 16px; }
+  #stage:has(#v0) .q small { font-size: 13px; }
+}

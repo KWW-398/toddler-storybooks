@@ -8,6 +8,9 @@
   var link = document.createElement('link');
   link.rel = 'stylesheet'; link.href = base + 'story-voice.css?v=all1';
   document.head.appendChild(link);
+  var landscape = document.createElement('link');
+  landscape.rel = 'stylesheet'; landscape.href = base + 'voice-landscape.css';
+  document.head.appendChild(landscape);
 
   var box = null, corner = null, owner = null, activeCtrl = null;
   var state = { phase: 'idle' }, smooth = 0, heardUntil = 0, lastTap = 0;
