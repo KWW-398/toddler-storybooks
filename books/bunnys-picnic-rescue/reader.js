@@ -51,7 +51,7 @@
     $('only').checked=params.get('only')==='1';
     $('description').textContent=data[mode][first].chapter+($('only').checked?' · This chapter only':' · Start here');
   }
-  for (const b of $('modes').children) b.onclick = () => selectMode(b.dataset.mode);
+  for (const b of $('modes').children) b.onclick = () => {selectMode(b.dataset.mode);if(window.Analytics)window.Analytics.track('settings_change',{key:'picnicMode',value:mode});};
 
   // Four five-syllable phrases. The same little tune comes back in each verse.
   const notes=[[64,64,67,69,67],[64,62,60,62,64],[69,67,64,62,67],[65,64,62,59,60]];
@@ -370,6 +370,7 @@
     });
   }
   function finish() {
+    if(window.Analytics)window.Analytics.complete();
     hush();clearTurn();completed=true;phase='end';updateMic();
     controls(false);$('finish').hidden=false;$('caps').hidden=true;
     listen();
@@ -382,6 +383,7 @@
     const p=current();
     $('art').src=file(p.pic);$('art').alt=data.alt[p.pic];
     $('location').textContent=names[mode]+' · '+(pageIndex-first+1)+' / '+(last-first+1);
+    if(active&&window.Analytics)window.Analytics.page(pageIndex+1,'picture',false);
     $('progress').style.width=100*(pageIndex-first+1)/(last-first+1)+'%';
     if (pageIndex<last) (new Image()).src=file(data[mode][pageIndex+1].pic);
     controls(false);
@@ -438,6 +440,7 @@
   }
   function home() {stop();location.assign('../../');}
   function cover() {
+    if(window.Analytics)window.Analytics.close();
     stop();
     if (document.fullscreenElement||document.webkitFullscreenElement) fullscreen(true);
     document.body.classList.remove('reading');
@@ -531,6 +534,7 @@
   };
   for (const key of prefs) $(key).onchange=()=>{
     try {localStorage.setItem('woodlandPicnic.'+key,$(key).value);} catch (_) {}
+    if(window.Analytics)window.Analytics.track('settings_change',{key:key,value:$(key).value});
   };
   bind('bookCover',()=>{closePanel(false);cover();});
   bind('home shelfEnd',home);

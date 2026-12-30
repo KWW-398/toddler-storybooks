@@ -121,6 +121,7 @@ return ['duck','duckHi','bear','bearHi','come','end'].includes(n)?(n==='end'?'Du
    $('parentTip').textContent=p.tip;
    if (!started) return;
    $('intro').hidden=true;$('scene').hidden=false;nav.hidden=false;
+    if(window.Analytics)window.Analytics.page(history.length+1,'picture',ended());
    $('back').disabled=!history.length;
    $('hint').hidden=!cue(state)||!sound;
    $('again').disabled=!sound;
@@ -150,10 +151,10 @@ return ['duck','duckHi','bear','bearHi','come','end'].includes(n)?(n==='end'?'Du
  $('again').onclick=()=>{speech.unlock();narrate();};
  $('hint').onclick=()=>{speech.unlock();narrate(false,true);};
  $('restart').onclick=()=>{speech.unlock();restart();};
- mic.onclick=()=>speech.mic(!speech.on);
+ mic.onclick=()=>{speech.mic(!speech.on);if(window.Analytics)window.Analytics.track('settings_change',{key:'listening',value:speech.on?'on':'off'});};
  status.onclick=()=>speech.mic(true);
  $('sound').onclick=()=>{
-   sound=!sound; $('sound').setAttribute('aria-pressed',String(sound));
+   sound=!sound; if(window.Analytics)window.Analytics.track('settings_change',{key:'sound',value:sound}); $('sound').setAttribute('aria-pressed',String(sound));
    $('tap').firstChild.nodeValue=sound?'Read & tap ':'Tap to play ';
    if (started) {
      if (sound) speech.unlock();

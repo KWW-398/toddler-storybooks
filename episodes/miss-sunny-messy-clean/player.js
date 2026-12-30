@@ -153,6 +153,7 @@
     const prev = vids[front];
     next.onended = null; next.onerror = null;
     if (next.getAttribute('src') !== clipUrl(id)) { next.src = clipUrl(id); next.load(); }
+    if (window.Analytics) window.Analytics.video(next, stepIdx + 1, id);
     next.playbackRate = RATE;
     next.muted = false;
     const begin = () => {
@@ -190,6 +191,7 @@
   // ---------- flow ----------
   function runStep(i) {
     stepIdx = i;
+    if (window.Analytics && steps[i] && steps[i].type !== 'end') window.Analytics.page(i + 1, 'episode', false);
     preloadFrom(i);
     const s = steps[i];
     if (!s || s.type === 'end') return showEnd();
@@ -243,6 +245,10 @@
   }
   function onCorrect(why) {
     if (phase !== 'listen' || !cp) return;
+    if (why === 'voice' && window.Analytics) {
+      window.Analytics.track('retry_attempt', { word: cp.answer, try: attempt, passed: true, score: 1 });
+      window.Analytics.track('retry_pass', { word: cp.answer, pass_try: attempt });
+    }
     stopListening();
     const c = cp;
     setPhase('feedback', 'praise ' + c.id + ' (' + why + ')');
@@ -252,6 +258,7 @@
     if (phase !== 'listen' || !cp) return;
     stopListening();
     const c = cp;
+    if (window.Analytics) window.Analytics.track('retry_attempt', { word: c.answer, try: attempt, passed: false, score: 0 });
     if (attempt === 1) {
       attempt = 2;
       setPhase('feedback', 'hint ' + c.id);
@@ -276,6 +283,7 @@
   }
 
   function showEnd() {
+    if (window.Analytics) window.Analytics.complete();
     token++;
     stopListening();
     pauseAll();
@@ -284,6 +292,7 @@
     endEl.hidden = false;
   }
   function restart() {
+    if (window.Analytics) window.Analytics.open('episode', null, true);
     endEl.hidden = true;
     missingEl.hidden = true;
     cp = null; attempt = 0;

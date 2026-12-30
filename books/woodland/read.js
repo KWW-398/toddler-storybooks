@@ -44,9 +44,9 @@
       ? '請家長朗讀。說 <b>「下一頁」</b> 即可翻頁，或輕點圖片叫出按鈕。'
       : 'You read aloud. Say <b>“next”</b> to turn the page, or tap the picture for controls.';
   }
-  language.onchange = () => { saveSettings(); guidance(); };
+  language.onchange = () => { saveSettings(); guidance(); if (window.Analytics) window.Analytics.track('settings_change', { key: 'language', value: language.value }); };
   guidance();
-  chinese.onchange = () => { translate(); saveSettings(); };
+  chinese.onchange = () => { translate(); saveSettings(); if (window.Analytics) window.Analytics.track('settings_change', { key: 'chinese', value: chinese.checked }); };
   translate();
 
   document.title = story.title + ' · ' + story.zh;
@@ -169,6 +169,7 @@
       stop();
       tools(false);
       ended = true;
+      if (window.Analytics) window.Analytics.complete();
       byId('end').hidden = false;
       byId('restart').focus({preventScroll:true});
       return;
@@ -182,6 +183,7 @@
     scene.alt = current.alt;
     scene.src = imageAt(page);
     show('count', (page + 1) + ' / ' + pages.length);
+    if (reading && window.Analytics) window.Analytics.page(page + 1, 'picture', false, 'woodland-' + slug);
     byId('meter').firstElementChild.style.width = (page + 1) * 100 / pages.length + '%';
     byId('back').disabled = page === 0;
     byId('next').querySelector('span').textContent = page === pages.length - 1 ? 'Finish' : 'Next';
@@ -224,6 +226,7 @@
     else location.assign('../../');
   }
   function cover() {
+    if (window.Analytics) window.Analytics.close();
     resumeAfterPicker = false;
     reading = false;
     stop();
@@ -258,7 +261,7 @@
   };
   byId('start').onclick = () => begin(true);
   byId('noMic').onclick = () => begin(false);
-  byId('restart').onclick = () => begin(restartWithMic);
+  byId('restart').onclick = () => { if (window.Analytics) window.Analytics.open('picture', 'woodland-' + slug, true); begin(restartWithMic); };
   byId('back').onclick = () => move(-1);
   byId('next').onclick = () => move(1);
   byId('again').onclick = () => render(page);
@@ -268,7 +271,7 @@
   byId('toCover').onclick = cover;
   byId('full').onclick = () => { fullscreen(!full()); tools(); };
   byId('zh').onclick = () => { chinese.checked = !chinese.checked; chinese.onchange(); tools(); };
-  byId('mic').onclick = () => { notice(''); if (listening) stop(); else listen(); tools(); };
+  byId('mic').onclick = () => { notice(''); if (listening) stop(); else listen(); tools(); if (window.Analytics) window.Analytics.track('settings_change', { key: 'listening', value: listening ? 'on' : 'off' }); };
 
   let origin, swiped = false;
   reader.addEventListener('pointerdown', e => {

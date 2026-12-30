@@ -471,8 +471,20 @@
     return out;
   }
 
+  function trackAnalytics(event, props) {
+    try {
+      if (typeof window !== 'undefined' && window.Analytics) window.Analytics.track(event, props);
+    } catch (_) {}
+  }
+
   function saveSettings(partial) {
-    var merged = Object.assign(loadSettings(), partial || {});
+    var before = loadSettings();
+    var merged = Object.assign({}, before, partial || {});
+    Object.keys(DEFAULT_SETTINGS).forEach(function (key) {
+      if (before[key] === merged[key]) return;
+      if (key === 'ttsVoiceURI') trackAnalytics('settings_change', { key: 'ttsVoice', value: merged[key] ? 'custom' : 'auto' });
+      else trackAnalytics('settings_change', { key: key, value: merged[key] });
+    });
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
@@ -795,6 +807,13 @@
       if (typeof params.onState === 'function') params.onState(payload);
     }
 
+    function trackAttempt(passed, score) {
+      var value = typeof score === 'number' && isFinite(score) ? Math.max(0, Math.min(1, score)) : 0;
+      var word = target.toLowerCase();
+      trackAnalytics('retry_attempt', { word: word, try: tryNumber, passed: passed, score: Math.round(value * 100) / 100 });
+      if (passed) trackAnalytics('retry_pass', { word: word, pass_try: tryNumber });
+    }
+
     function emitDebug(entry) {
       if (typeof params.onDebug === 'function') {
         params.onDebug(Object.assign({ at: Date.now() }, entry));
@@ -907,6 +926,7 @@
         via: via,
         message: praise
       });
+      trackAttempt(true, score);
       emitDebug({ type: 'pass', tryNumber: tryNumber, reason: reason, score: score, transcript: transcript, via: via });
 
       await speak(praise, { rate: Math.min(1.0, currentSettings().ttsRate + 0.08) });
@@ -944,6 +964,7 @@
           reason: 'final-model',
           message: finalMsg
         });
+        trackAttempt(false, currentTryBest.score);
         emitDebug({ type: 'final-model', tryNumber: tryNumber });
         await speak(finalMsg);
         finish({
@@ -970,6 +991,7 @@
         transcript: currentTryBest.transcript,
         message: feedback
       });
+      trackAttempt(false, currentTryBest.score);
       emitDebug({
         type: 'retry',
         fromTry: tryNumber,

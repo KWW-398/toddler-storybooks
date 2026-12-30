@@ -67,6 +67,7 @@
     if (current === shelf) return;
     if (current) offsets.set(current.id, grid.scrollTop);
     current = shelf;
+    window.Analytics && window.Analytics.track('shelf_view', { shelf: shelf ? shelf.id : 'home' });
     if (!shelf) {
       if (dialog.open) dialog.close();
       document.title = pageTitle;
@@ -104,6 +105,10 @@
   dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
   dialog.addEventListener('click', event => { if (event.target === dialog) dismiss(); });
   window.addEventListener('hashchange', showShelf);
-  window.addEventListener('pageshow', showShelf);
+  window.addEventListener('pageshow', event => {
+    showShelf();
+    if (event.persisted && window.Analytics) window.Analytics.track('shelf_view', { shelf: current ? current.id : 'home' });
+  });
   showShelf();
+  if (!current && window.Analytics) window.Analytics.track('shelf_view', { shelf: 'home' });
 })();

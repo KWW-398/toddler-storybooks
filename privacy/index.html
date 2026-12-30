@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy for parents · 隱私說明</title>
+<link rel="icon" href="../favicon.png">
+<style>
+body{margin:0;background:#fff8e8;color:#333;font:17px/1.6 system-ui,-apple-system,sans-serif}
+main{max-width:680px;margin:auto;padding:28px 20px 48px}
+h1{font-size:1.8rem;line-height:1.2}h2{font-size:1.2rem;margin-top:28px}
+a{color:#08745b}.choice{background:#fff;border:1px solid #e7dcc3;border-radius:12px;padding:16px 18px}
+label{display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-weight:600}
+input{width:22px;height:22px;margin-top:3px;flex:none}
+#status{margin:10px 0 0;font-size:.95rem}
+</style>
+</head>
+<body>
+<main>
+<p><a href="../">← Back to bookshelf · 回書架</a></p>
+<h1>Privacy for parents <small lang="zh-Hant" style="font-size:1rem;font-weight:400">家長隱私說明</small></h1>
+<p>We collect a small amount of anonymous usage data to learn which stories children enjoy and where the site needs improvement.</p>
+<p lang="zh-Hant">我們只會收集少量匿名使用資料，以改善故事網站。您可以在下方關閉這項功能。</p>
+
+<h2>What we collect</h2>
+<ul>
+<li>A random ID saved in this browser, so we can tell repeated visits from the same browser apart. It is not linked to a name or account.</li>
+<li>Which stories, episodes, and pages are opened, how long the page is visible, and whether a story is finished.</li>
+<li>How much of each video is watched, and which narration voices and settings are chosen.</li>
+<li>For speaking practice: the word the site asked for, the attempt number, whether it passed, and a matching score.</li>
+<li>Basic browser, operating system, and device type.</li>
+</ul>
+<p>This data is sent to PostHog, our analytics provider, in the United States.</p>
+
+<h2>What we don't collect</h2>
+<p>These analytics don't collect names, email addresses, audio recordings, speech transcripts, or location data. There is no screen recording and no automatic tracking of clicks or typing. We don't use analytics cookies.</p>
+<p>Separately, if you turn on the microphone, your browser may send speech to its own speech recognition service, such as Google or Apple. You can use the no-microphone options instead.</p>
+
+<h2>How to turn analytics off</h2>
+<div class="choice">
+<label><input type="checkbox" id="optOut"> <span>Turn off usage analytics in this browser<br><span lang="zh-Hant" style="font-weight:400">在這個瀏覽器中關閉使用數據</span></span></label>
+<p id="status" role="status" aria-live="polite"></p>
+</div>
+<p>This choice applies only to this browser and this website address. Turning analytics off deletes the random ID stored in this browser. All stories work the same with analytics off.</p>
+<p>We also respect your browser's Do Not Track and Global Privacy Control signals. If either is on, no analytics are sent.</p>
+<noscript><p>JavaScript is off, so this site's analytics don't run.</p></noscript>
+</main>
+<script src="../shared/analytics-config.js?v=1"></script>
+<script src="../shared/analytics.js?v=1"></script>
+<script>
+(function () {
+  var box = document.getElementById('optOut');
+  var status = document.getElementById('status');
+  var a = window.Analytics;
+  if (!a || !a.status) { box.disabled = true; return; }
+  function render(saved) {
+    var s = a.status();
+    box.checked = !!s.optedOut;
+    if (saved === false) status.textContent = 'This browser could not save your choice. It may reset when you close this page.';
+    else if (s.browserSignal) status.textContent = 'Analytics are off because your browser sends a Do Not Track or Global Privacy Control signal.';
+    else if (s.optedOut) status.textContent = 'Analytics are off in this browser.';
+    else if (!s.configured) status.textContent = 'Analytics are currently inactive on this site.';
+    else status.textContent = 'Analytics are on in this browser.';
+  }
+  box.addEventListener('change', function () { render(a.setOptOut(box.checked)); });
+  render(true);
+})();
+</script>
+</body>
+</html>

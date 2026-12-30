@@ -486,6 +486,7 @@
     prevBtn.disabled = BRANCH ? hist.length === 0 : idx === 0;
     nextBtn.disabled = BRANCH ? (nextOf(idx) < 0 && !isChoice(idx)) : idx === pages.length - 1;
     updateDots();
+    if (window.Analytics) window.Analytics.page(idx + 1, HAS_VIDEO ? 'video' : 'picture', BRANCH ? !isChoice(idx) && nextOf(idx) < 0 : idx === pages.length - 1);
     playPage();
     if (!(vid && videoNarrates(idx))) updateVideo(true);
   }
