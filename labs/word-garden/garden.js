@@ -17,7 +17,7 @@
     ];
     var list = [];
     data.forEach(function (d) {
-      for (var i = 0; i < d[1]; i++) list.push({word:d[0], pass_try:d[2], t:d[3] ? now : old});
+      for (var i = 0; i < d[1]; i++) list.push({word:d[0], pass_try:d[2], outcome:'matched', t:d[3] ? now : old});
     });
     return list;
   }
@@ -47,17 +47,19 @@
     var map = new Map();
     list.forEach(function (e) {
       if (!e || typeof e.word !== 'string') return;
+      // Older rows have no outcome. Keep their practice history without
+      // attributing a first-try speech match to them.
+      if (e.outcome && e.outcome !== 'matched' && e.outcome !== 'sound-attempt') return;
       var key = normalize(e.word);
       if (!key) return;
       var t = Number(e.t) || 0;
       var w = map.get(key);
       if (!w) {
-        w = {key:key, word:e.word.trim(), count:0, first:false, initial:t};
+        w = {key:key, word:e.word.trim(), count:0, initial:t};
         map.set(key, w);
       }
       w.count++;
-      if (Number(e.pass_try) === 1) w.first = true;
-      if (!w.ordered || t < w.initial) { w.learnedFirst = Number(e.pass_try) === 1; w.ordered = true; }
+      if (!w.ordered || t < w.initial) { w.firstMatch = e.outcome === 'matched' && Number(e.pass_try) === 1; w.ordered = true; }
       if (t < w.initial) w.initial = t;
     });
     return Array.from(map.values());
@@ -140,7 +142,7 @@
     } else {
       bloom(sway, 100, top, scale, kind, color, true);
     }
-    if (w.learnedFirst) sparkle(svg, 39, 43, 17, '#ffd23f');
+    if (w.firstMatch) sparkle(svg, 39, 43, 17, '#ffd23f');
     if (isToday(w.initial)) {
       sparkle(svg, 169, 43, 16, '#fff4a3', 'today');
       sparkle(svg, 181, 73, 8, '#ffffff', 'today');
@@ -204,8 +206,8 @@
       b.dataset.count = String(w.count);
       b.style.animationDelay = Math.min(i * 45, 500) + 'ms';
       var today = isToday(w.initial);
-      b.setAttribute('aria-label', 'Say ' + w.word + '. ' + w.count + (w.count === 1 ? ' successful time' : ' successful times') +
-        (w.learnedFirst ? '. First-try star' : '') + (today ? '. New today' : ''));
+      b.setAttribute('aria-label', 'Say ' + w.word + '. ' + w.count + (w.count === 1 ? ' practice turn' : ' practice turns') +
+        (w.firstMatch ? '. First-try star' : '') + (today ? '. New today' : ''));
       b.appendChild(plantSvg(w));
       var label = document.createElement('span');
       label.className = 'label';
@@ -226,18 +228,21 @@
     $('page-label').textContent = (pageIndex + 1) + ' / ' + pages;
 
     $('stat-words').textContent = String(words.length);
-    $('stat-first').textContent = String(words.filter(function (w) { return w.learnedFirst; }).length);
+    $('stat-first').textContent = String(words.filter(function (w) { return w.firstMatch; }).length);
     var most = null;
     words.forEach(function (w) { if (!most || w.count > most.count) most = w; });
     $('stat-most').textContent = most ? most.word : '—';
     $('stat-most-count').textContent = most ? most.count + (most.count === 1 ? ' time · ' : ' times · ') + most.count + ' 次' : '';
     $('reset').disabled = !words.length;
+    try {
+      if (!demo && localStorage.getItem('wordGarden.turns.v1')) $('reset').disabled = false;
+    } catch (_) {}
 
     var ul = $('word-list');
     ul.replaceChildren();
     words.slice().sort(function (a, b) { return b.count - a.count; }).forEach(function (w) {
       var li = document.createElement('li'), title = document.createElement('strong'), info = document.createElement('small');
-      title.textContent = w.word + (w.learnedFirst ? ' ★' : '');
+      title.textContent = w.word + (w.firstMatch ? ' ★' : '');
       info.textContent = w.count + (w.count === 1 ? ' time' : ' times') + ' · ' + w.count + ' 次';
       li.append(title, info);
       ul.appendChild(li);
@@ -258,7 +263,10 @@
     if (!window.confirm(message)) return;
     try {
       if (demo) demoData = [];
-      else localStorage.removeItem(KEY);
+      else {
+        localStorage.removeItem(KEY);
+        localStorage.removeItem('wordGarden.turns.v1');
+      }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       pageIndex = 0;
       $('speech-status').textContent = '';

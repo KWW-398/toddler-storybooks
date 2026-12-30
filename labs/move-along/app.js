@@ -1,8 +1,8 @@
 // Move Along with Sunny: gesture checkpoints with on-device pose detection (MediaPipe Tasks, lite model).
-import { PoseLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs';
 
 const G = window.MoveAlongGestures;
 const MP_VERSION = '0.10.21';
+const MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VERSION;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const HINT_AFTER_MS = 15000;
 const $ = (id) => document.getElementById(id);
@@ -15,22 +15,38 @@ const ZH = {
 const STAR = { hands_up: '🙌', clap: '👏', jump: '⭐', wave: '👋', touch_head: '🙆', airplane: '✈️' };
 
 const state = {
-  phase: 'idle', // idle | loading | framing | demo | waiting | success | done | nocam
+  phase: 'idle', // idle | loading | framing | found | demo | waiting | success
   landmarker: null, modelError: null, stream: null,
-  idx: 0, detector: null, waitStart: 0, hints: 0, lastFrameT: 0,
-  results: [], framingOkSince: 0, framingStart: 0, lastSpoken: 0, lastFrameState: '',
+  idx: 0, detector: null, hints: 0, track: {},
+  results: [], framingOkSince: 0, lastFrameState: '',
   debug: false, lastFeatures: null, lastResult: null, fps: 0
 };
 window.__moveAlong = state; // for tests
 
-function audio(name) {
-  return new Promise((resolve) => {
-    const a = new Audio('audio/' + name + '.mp3');
-    a.onended = resolve; a.onerror = resolve;
-    a.play().catch(resolve);
-  });
+// Only one game, one pending transition and one spoken cue at a time.
+let session = 0, raf = null, timer = null, audioTimer = null;
+const voice = new Audio();
+function silence() {
+  clearTimeout(audioTimer);
+  voice.onended = voice.onerror = null;
+  voice.pause();
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function audio(name, after) {
+  silence();
+  voice.src = 'audio/' + name + '.mp3';
+  function end() {
+    if (voice.onended !== end) return;
+    silence();
+    if (after) after();
+  }
+  voice.onended = voice.onerror = end;
+  audioTimer = setTimeout(end, 8000); // stalled clip
+  voice.play().catch(end);
+}
+function later(ms, fn) {
+  clearTimeout(timer);
+  timer = setTimeout(fn, ms);
+}
 
 function setCue(text, zh, success) {
   $('cue').textContent = text;
@@ -42,7 +58,7 @@ function setSunny(move, cheer) {
   $('sunny').classList.toggle('cheer', !!cheer);
 }
 function renderStars() {
-  $('stars').innerHTML = G.MOVES.map((m, i) => '<span class="' + (state.results[i] ? 'on' : '') + '" title="' + m.prompt + '">' + STAR[m.id] + '</span>').join('');
+  $('stars').innerHTML = G.MOVES.map((m, i) => '<span class="' + (state.results[i] && state.results[i] !== 'skipped' ? 'on' : '') + '" title="' + m.prompt + '">' + STAR[m.id] + '</span>').join('');
 }
 function setFound(s, text) {
   $('found').dataset.state = s;
@@ -53,130 +69,177 @@ function setRing(p, done) {
   $('ring').classList.toggle('done', !!done);
 }
 
-async function loadModel() {
-  if (state.landmarker) return state.landmarker;
-  const files = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VERSION + '/wasm');
+// Preload, Start and replay share in-flight work. Permit a retry on failure.
+// Import lazily so the manual game still works when the CDN is blocked.
+let modelPromise;
+function loadModel() {
+  if (!modelPromise) {
+    const pending = createModel();
+    modelPromise = pending;
+    pending.catch(() => { if (modelPromise === pending) modelPromise = null; });
+  }
+  return modelPromise;
+}
+async function createModel() {
+  const { FilesetResolver, PoseLandmarker } = window.PoseLandmarker && window.FilesetResolver
+    ? window : await import(MP_BASE + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(MP_BASE + '/wasm');
   const opts = (delegate) => ({
     baseOptions: { modelAssetPath: MODEL, delegate },
     runningMode: 'VIDEO', numPoses: 3,
     minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5
   });
-  try { state.landmarker = await PoseLandmarker.createFromOptions(files, opts('GPU')); }
-  catch (e) { state.landmarker = await PoseLandmarker.createFromOptions(files, opts('CPU')); }
-  return state.landmarker;
+  try { return await PoseLandmarker.createFromOptions(files, opts('GPU')); }
+  catch (e) { return PoseLandmarker.createFromOptions(files, opts('CPU')); }
 }
 
-async function startCamera() {
+function stopCamera() {
+  if (raf !== null) cancelAnimationFrame(raf);
+  raf = null;
+  if (state.stream) {
+    state.stream.getTracks().forEach(track => { track.onended = null; track.stop(); });
+    state.stream = null;
+  }
+  video.pause();
+  video.srcObject = null;
+  drawPose(null);
+  state.track = {};
+  state.lastFeatures = state.lastResult = null;
+  state.lastFrameState = '';
+  state.framingOkSince = 0;
+  $('frameHint').classList.remove('ok');
+  $('frameHint').hidden = true;
+  setFound('off', 'Camera off 相機已關閉');
+}
+function stopGame() {
+  session++;
+  clearTimeout(timer);
+  silence();
+  stopCamera();
+  state.phase = 'idle';
+  state.detector = null;
+  $('manual').hidden = true;
+  $('camMsg').classList.remove('hide');
+  $('camMsg').innerHTML = '📷 Camera off <span lang="zh-Hant">相機已關閉</span>';
+  setSunny('idle');
+  setRing(0, false);
+  $('startBtn').hidden = false;
+  $('startBtn').innerHTML = '↻ Play again <span lang="zh-Hant">再玩一次</span>';
+}
+
+async function startCamera(id) {
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false
   });
+  // getUserMedia can resolve long after hide, timeout or a new game.
+  if (id !== session || state.phase !== 'loading') {
+    stream.getTracks().forEach(track => track.stop());
+    return;
+  }
   state.stream = stream;
+  stream.getTracks().forEach(track => { track.onended = () => {
+    if (state.stream === stream) manualPlay();
+  }; });
   video.srcObject = stream;
   await video.play();
-  $('camMsg').classList.add('hide');
+}
+function manualPlay() {
+  stopCamera();
+  $('manual').hidden = false;
+  $('camMsg').classList.remove('hide');
+  $('camMsg').innerHTML = 'Follow Sunny without the camera.<span lang="zh-Hant">相機或動作辨識無法使用，請跟著 Sunny 動一動，讓大人按完成。</span>';
+  if (state.phase === 'loading' || state.phase === 'framing' || state.phase === 'found') nextMove();
 }
 
 async function onStart() {
+  if (state.phase !== 'idle' || document.hidden) return;
+  stopGame();
+  const id = session;
   $('startBtn').hidden = true;
   state.phase = 'loading';
+  state.idx = 0;
   state.results = [];
+  state.camError = state.modelError = null;
   renderStars();
   setCue('Getting ready…', '準備中…');
-  const camP = startCamera().then(() => true, (e) => { state.camError = String(e && e.name || e); return false; });
-  const modelP = loadModel().then(() => true, (e) => { state.modelError = String(e); return false; });
-  const introP = audio('intro');
-  const [camOk, modelOk] = await Promise.all([camP, modelP]);
-  await introP;
-  if (!camOk) {
-    state.phase = 'nocam';
-    $('camMsg').classList.remove('hide');
-    $('camMsg').innerHTML = '📷 No camera found.<br>Grown-ups can still play with <kbd>Space</kbd>.<span lang="zh-Hant">找不到相機，大人可用空白鍵進行。</span>';
+  $('camMsg').innerHTML = '📷 Getting ready… <span lang="zh-Hant">正在準備相機…</span>';
+  audio('intro');
+  later(15000, manualPlay);
+  try {
+    const [model] = await Promise.all([loadModel(), startCamera(id)]);
+    if (id !== session || state.phase !== 'loading') return;
+    state.landmarker = model;
+  } catch (e) {
+    if (id !== session || state.phase !== 'loading') return;
+    if (!modelPromise) state.modelError = String(e);
+    else state.camError = String(e);
+    manualPlay();
+    return;
   }
-  if (!modelOk && camOk) {
-    $('camMsg').classList.remove('hide');
-    $('camMsg').innerHTML = 'The move detector could not load.<br>Grown-ups can play with <kbd>Space</kbd>.';
-  }
-  requestAnimationFrame(loop);
-  if (camOk && modelOk) await framing();
-  state.idx = 0;
-  nextMove();
-}
-
-async function framing() {
+  $('camMsg').classList.add('hide');
+  $('frameHint').hidden = false;
   state.phase = 'framing';
-  state.framingStart = performance.now();
-  state.framingOkSince = 0;
   setSunny('wave');
-  setCue('Stand where you can see your whole body.', '站在鏡頭看得到全身的地方。');
-  let lastNag = performance.now();
-  while (state.phase === 'framing') {
-    const now = performance.now();
-    if (state.framingOkSince && now - state.framingOkSince > 1200) break;
-    if (now - state.framingStart > 14000) break; // don't block the fun
-    if (now - lastNag > 8000 && !state.framingOkSince) {
-      lastNag = now;
-      const fs = state.lastFrameState;
-      audio(fs === 'close' ? 'back' : 'closer');
-    }
-    await sleep(100);
-  }
-  if (state.phase !== 'framing') return;
-  if (state.framingOkSince) await audio('found');
+  setCue('Stand in the middle so I can see you.', '請站在畫面中間，讓我看到你的全身。');
+  later(8000, () => {
+    if (!state.framingOkSince) audio(state.lastFrameState === 'close' ? 'back' : 'closer');
+    later(6000, nextMove);
+  });
+  raf = requestAnimationFrame(loop);
 }
 
-async function nextMove() {
+function hint() {
+  state.hints++;
+  audio('h_' + G.MOVES[state.idx].id);
+  if (state.hints < 3) later(HINT_AFTER_MS, hint);
+}
+function nextMove() {
+  clearTimeout(timer);
   if (state.idx >= G.MOVES.length) return finish();
   const m = G.MOVES[state.idx];
   state.phase = 'demo';
+  state.hints = 0;
   state.detector = new G.Detector(m.id);
   setRing(0, false);
   setSunny(m.id);
   setCue(m.prompt, ZH[m.id]);
-  await audio('p_' + m.id);
-  if (state.phase !== 'demo') return;
-  await sleep(900); // let the child watch Sunny
-  if (state.phase !== 'demo') return;
-  state.phase = 'waiting';
-  state.waitStart = performance.now();
-  state.hints = 0;
+  audio('p_' + m.id, () => later(900, () => {
+    state.phase = 'waiting';
+    later(HINT_AFTER_MS, hint);
+  }));
 }
 
-async function succeed(how) {
-  if (state.phase !== 'waiting' && state.phase !== 'demo') return;
+function playing() { return state.phase === 'waiting' || state.phase === 'demo'; }
+function succeed(how) {
+  if (!playing()) return;
+  clearTimeout(timer);
   const m = G.MOVES[state.idx];
   state.phase = 'success';
   state.results[state.idx] = how;
+  if (state.idx === G.MOVES.length - 1) stopCamera(); // don't wait for the last cheer
   renderStars();
   setRing(1, true);
   setSunny(m.id, true);
   setCue(m.say, '太棒了！', true);
-  await audio('s_' + m.id);
-  await sleep(300);
-  if (state.phase !== 'success') return;
-  state.idx++;
-  nextMove();
+  audio('s_' + m.id, () => later(300, () => { state.idx++; nextMove(); }));
 }
 
 function skip() {
-  if (state.phase === 'framing') { state.phase = 'framing-skip'; return; }
-  if (state.phase !== 'waiting' && state.phase !== 'demo') return;
-  state.results[state.idx] = 'skipped';
-  state.phase = 'success';
-  state.idx++;
+  if (state.phase === 'framing' || state.phase === 'found') return nextMove();
+  if (!playing()) return;
+  state.results[state.idx++] = 'skipped';
   renderStars();
   nextMove();
 }
 
-async function finish() {
-  state.phase = 'done';
-  setSunny('hands_up', true);
-  setCue('Hooray! You did all the moves!', '全部完成，太棒了！', true);
-  setRing(0, false);
-  await audio('end');
-  $('startBtn').hidden = false;
-  $('startBtn').innerHTML = '↻ Play again <span lang="zh-Hant">再玩一次</span>';
-  state.phase = 'idle';
-  setSunny('idle');
+function finish() {
+  stopGame();
+  if (state.results.includes('skipped')) {
+    setCue('All done!', '遊戲結束！');
+  } else {
+    setCue('Hooray! You did all the moves!', '全部完成，太棒了！', true);
+    audio('end');
+  }
 }
 
 // ---------- detection loop ----------
@@ -201,17 +264,21 @@ function drawPose(lm, matched) {
 
 let lastDetect = 0, frames = 0, fpsT = 0;
 function loop(now) {
-  requestAnimationFrame(loop);
+  if (!state.stream) return;
+  raf = requestAnimationFrame(loop);
   if (!state.landmarker || video.readyState < 2) return;
   if (now - lastDetect < 50) return; // ~20 fps is plenty
   lastDetect = now;
-  if (video.videoWidth && overlay.width !== video.videoWidth) { overlay.width = video.videoWidth; overlay.height = video.videoHeight; }
+  if (video.videoWidth && (overlay.width !== video.videoWidth || overlay.height !== video.videoHeight)) { overlay.width = video.videoWidth; overlay.height = video.videoHeight; }
   let res;
-  try { res = state.landmarker.detectForVideo(video, now); } catch (e) { return; }
+  try { res = state.landmarker.detectForVideo(video, now); }
+  catch (e) { state.modelError = String(e); manualPlay(); return; }
   frames++;
   if (now - fpsT > 1000) { state.fps = frames; frames = 0; fpsT = now; }
   const aspect = video.videoWidth / video.videoHeight || 4 / 3;
-  const pose = G.pickPerson(res.landmarks, aspect);
+  const previous = state.track.id;
+  const pose = G.pickPerson(res.landmarks, aspect, state.track, now);
+  if (state.detector && previous !== state.track.id) state.detector.reset();
   const f = G.features(pose, aspect);
   const fs = G.framing(f);
   state.lastFeatures = f;
@@ -221,29 +288,25 @@ function loop(now) {
   else if (fs === 'far') setFound('adjust', 'Come a little closer 請靠近一點');
   else setFound('none', 'Looking for you… 找找你在哪');
   if (state.phase === 'framing') {
-    if (fs === 'ok') { if (!state.framingOkSince) state.framingOkSince = now; }
-    else state.framingOkSince = 0;
+    if (fs !== 'ok') state.framingOkSince = 0;
+    else if (!state.framingOkSince) state.framingOkSince = now;
+    else if (now - state.framingOkSince >= 1200) {
+      clearTimeout(timer);
+      state.phase = 'found';
+      audio('found', nextMove);
+    }
     $('frameHint').classList.toggle('ok', fs === 'ok');
   }
 
   let matched = false;
-  if (state.phase === 'waiting' && state.detector) {
+  if (playing() && state.detector) {
     const r = state.detector.update(f, now);
     state.lastResult = r;
     matched = r.matched;
     setRing(r.progress, r.done);
     if (r.done) succeed('camera');
-    else {
-      const waited = now - state.waitStart;
-      if (waited > HINT_AFTER_MS * (state.hints + 1) && state.hints < 3) {
-        state.hints++;
-        const m = G.MOVES[state.idx];
-        setSunny(m.id);
-        audio('h_' + m.id);
-      }
-    }
   }
-  drawPose(pose, matched);
+  if (state.stream) drawPose(pose, matched);
 
   if (state.debug) {
     $('debug').textContent = JSON.stringify({
@@ -256,11 +319,27 @@ function loop(now) {
 }
 
 $('startBtn').addEventListener('click', onStart);
+$('manualDone').addEventListener('click', () => succeed('parent-key'));
+$('manualSkip').addEventListener('click', skip);
+function onHide() {
+  if (state.phase !== 'idle') setCue('Play again?', '再玩一次？');
+  stopGame();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) onHide(); });
+window.addEventListener('pagehide', (e) => {
+  onHide();
+  if (!e.persisted && modelPromise) {
+    modelPromise.then(model => model.close(), () => {});
+    modelPromise = state.landmarker = null;
+  }
+});
 document.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
   if (e.code === 'Space') {
+    if (e.target === $('manualDone') || e.target === $('manualSkip')) return;
     e.preventDefault();
     if (state.phase === 'idle' && !$('startBtn').hidden) { onStart(); return; }
-    if (state.phase === 'framing') { state.framingOkSince = performance.now() - 5000; return; }
+    if (state.phase === 'framing' || state.phase === 'found') return nextMove();
     succeed('parent-key');
   } else if (e.code === 'ArrowRight') {
     e.preventDefault(); skip();

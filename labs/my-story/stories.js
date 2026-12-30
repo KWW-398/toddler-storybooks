@@ -1,6 +1,6 @@
 /* Personal mini-stories: template grammar (no server, no AI).
    A parent gives a toy/animal, a place, a word, and optionally a nickname.
-   build() returns a 6-page story: English for the child, Traditional Chinese for the parent. */
+   build() returns missing fields or a 7-screen story: English for the child, Traditional Chinese for the parent. */
 (function (root) {
   'use strict';
 
@@ -26,6 +26,7 @@
     { id: 'duck', en: 'duck', zh: '小鴨', emoji: '🦆', kind: 'animal', alias: ['duckling', '鴨子', '小鴨', '鴨鴨'] },
     { id: 'elephant', en: 'elephant', zh: '大象', emoji: '🐘', kind: 'animal', alias: ['大象'] },
     { id: 'lion', en: 'lion', zh: '獅子', emoji: '🦁', kind: 'animal', alias: ['獅子'] },
+    { id: 'capybara', en: 'capybara', zh: '水豚', kind: 'animal', alias: ['水豚', '水豚君'] },
     { id: 'panda', en: 'panda', zh: '熊貓', emoji: '🐼', kind: 'animal', alias: ['熊貓', '貓熊'] },
     { id: 'penguin', en: 'penguin', zh: '企鵝', emoji: '🐧', kind: 'animal', alias: ['企鵝'] },
     { id: 'fish', en: 'fish', zh: '小魚', emoji: '🐟', kind: 'animal', alias: ['fishes', '魚', '小魚'] },
@@ -44,10 +45,13 @@
   // Places. to = "go ___", at = "___", bye = farewell name, scene picks the background.
   var PLACES = [
     { id: 'park', en: 'park', zh: '公園', scene: 'park', alias: ['the park', '公園', '大安森林公園'] },
-    { id: 'playground', en: 'playground', zh: '遊戲場', scene: 'playground', alias: ['the playground', '遊樂場', '遊戲場', '溜滑梯'] },
+    { id: 'playground', en: 'playground', zh: '遊戲場', scene: 'playground', alias: ['the playground', '遊樂場', '遊戲場'] },
+    { id: 'slide', en: 'slide', zh: '溜滑梯', scene: 'playground', alias: ['the slide', '溜滑梯'] },
+    { id: 'night-market', en: 'night market', zh: '夜市', scene: 'nightMarket', alias: ['the night market', '夜市'] },
     { id: 'beach', en: 'beach', zh: '海邊', scene: 'beach', alias: ['the beach', 'seaside', '海邊', '沙灘', '海灘'] },
     { id: 'zoo', en: 'zoo', zh: '動物園', scene: 'zoo', alias: ['the zoo', '動物園'] },
-    { id: 'grandma', en: "Grandma's house", zh: '奶奶家', scene: 'grandma', to: "to Grandma's house", at: "at Grandma's house", bye: 'Grandma', alias: ['grandma', 'grandmas house', "grandma's house", "grandmother's house", '奶奶家', '外婆家', '阿嬤家', '阿公家', '爺爺家'] },
+    { id: 'grandma', en: "Grandma's house", zh: '阿嬤家', scene: 'grandma', to: "to Grandma's house", at: "at Grandma's house", bye: 'Grandma', alias: ['grandma', 'grandmas house', "grandma's house", "grandmother's house", '奶奶家', '外婆家', '阿嬤家'] },
+    { id: 'grandpa', en: "Grandpa's house", zh: '阿公家', scene: 'home', to: "to Grandpa's house", at: "at Grandpa's house", bye: 'Grandpa', alias: ['grandpa', 'grandpas house', "grandfather's house", '阿公家', '爺爺家', '外公家'] },
     { id: 'bus', en: 'bus', zh: '公車', scene: 'bus', to: 'on the bus', at: 'on the bus', alias: ['the bus', '公車', '巴士'] },
     { id: 'train', en: 'train', zh: '火車', scene: 'train', to: 'on the train', at: 'on the train', alias: ['the train', '火車', '捷運', 'mrt'] },
     { id: 'library', en: 'library', zh: '圖書館', scene: 'library', alias: ['the library', '圖書館'] },
@@ -94,23 +98,29 @@
     { en: 'thank you', zh: '謝謝', type: 'social', alias: ['thanks', '謝謝'] },
     { en: 'please', zh: '請', type: 'social', alias: ['請'] },
     { en: 'ball', zh: '球', type: 'thing', emoji: '⚽', alias: ['球'] },
+    { en: 'capybara', zh: '水豚', type: 'thing', alias: ['水豚'] },
+    { en: 'slide', zh: '溜滑梯', type: 'thing', emoji: '🛝', alias: ['溜滑梯'] },
+    { en: 'night market', zh: '夜市', type: 'thing', emoji: '🏮', alias: ['夜市'] },
+    { en: "Grandpa's house", zh: '阿公家', type: 'thing', article: '', emoji: '🏠', alias: ['阿公家'] },
+    { en: "Grandma's house", zh: '阿嬤家', type: 'thing', article: '', emoji: '🏠', alias: ['阿嬤家'] },
     { en: 'apple', zh: '蘋果', type: 'thing', emoji: '🍎', alias: ['蘋果'] },
     { en: 'banana', zh: '香蕉', type: 'thing', emoji: '🍌', alias: ['香蕉'] },
-    { en: 'milk', zh: '牛奶', type: 'thing', emoji: '🥛', alias: ['牛奶'] },
-    { en: 'water', zh: '水', type: 'thing', emoji: '💧', alias: ['水'] },
-    { en: 'flower', zh: '花', type: 'thing', emoji: '🌸', alias: ['flowers', '花', '花花'] },
-    { en: 'star', zh: '星星', type: 'thing', emoji: '⭐', alias: ['stars', '星星'] },
-    { en: 'moon', zh: '月亮', type: 'thing', emoji: '🌙', alias: ['月亮'] },
-    { en: 'sun', zh: '太陽', type: 'thing', emoji: '☀️', alias: ['太陽'] },
+    { en: 'milk', zh: '牛奶', type: 'thing', article: '', emoji: '🥛', alias: ['牛奶'] },
+    { en: 'water', zh: '水', type: 'thing', article: '', emoji: '💧', alias: ['水'] },
+    { en: 'flower', zh: '花', type: 'thing', emoji: '🌸', alias: ['花', '花花'] },
+    { en: 'star', zh: '星星', type: 'thing', emoji: '⭐', alias: ['星星'] },
+    { en: 'moon', zh: '月亮', type: 'thing', article: 'the', emoji: '🌙', alias: ['月亮'] },
+    { en: 'sun', zh: '太陽', type: 'thing', article: 'the', emoji: '☀️', alias: ['太陽'] },
     { en: 'bird', zh: '小鳥', type: 'thing', emoji: '🐦', alias: ['小鳥'] },
     { en: 'cat', zh: '貓咪', type: 'thing', emoji: '🐱', alias: ['貓咪'] },
     { en: 'dog', zh: '小狗', type: 'thing', emoji: '🐶', alias: ['小狗'] },
-    { en: 'book', zh: '書', type: 'thing', emoji: '📖', alias: ['books', '書'] },
-    { en: 'shoes', zh: '鞋子', type: 'thing', emoji: '👟', alias: ['shoe', '鞋子'] },
+    { en: 'book', zh: '書', type: 'thing', emoji: '📖', alias: ['書'] },
+    { en: 'shoes', zh: '鞋子', type: 'thing', article: '', emoji: '👟', alias: ['鞋子'] },
+    { en: 'shoe', zh: '鞋子', type: 'thing', emoji: '👟' },
     { en: 'hat', zh: '帽子', type: 'thing', emoji: '🧢', alias: ['帽子'] },
     { en: 'cake', zh: '蛋糕', type: 'thing', emoji: '🍰', alias: ['蛋糕'] },
-    { en: 'cookie', zh: '餅乾', type: 'thing', emoji: '🍪', alias: ['cookies', '餅乾'] },
-    { en: 'bubble', zh: '泡泡', type: 'thing', emoji: '🫧', alias: ['bubbles', '泡泡'] },
+    { en: 'cookie', zh: '餅乾', type: 'thing', emoji: '🍪', alias: ['餅乾'] },
+    { en: 'bubble', zh: '泡泡', type: 'thing', emoji: '🫧', alias: ['泡泡'] },
     { en: 'butterfly', zh: '蝴蝶', type: 'thing', emoji: '🦋', alias: ['蝴蝶'] }
   ];
 
@@ -119,7 +129,7 @@
   function clean(s, max) {
     s = String(s == null ? '' : s).normalize ? String(s == null ? '' : s).normalize('NFC') : String(s || '');
     // letters (incl. Chinese), digits, spaces and a few safe marks only
-    s = s.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/[^\p{L}\p{N}\s'\-]/gu, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/[’]/g, "'").replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/[^\p{L}\p{N}\s'\-]/gu, ' ').replace(/\s+/g, ' ').trim();
     if (s.length > max) s = s.slice(0, max).trim();
     return s;
   }
@@ -135,9 +145,12 @@
     }
     return null;
   }
-  function isCJK(s) { return /[\u3400-\u9fff]/.test(s); }
+  function isCJK(s) { return /\p{Script=Han}/u.test(s); }
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
-  function article(s) { return /^[aeiou]/i.test(s) ? 'an' : 'a'; }
+  function nounPhrase(w) {
+    var article = w.article === undefined ? (/^[aeiou]/i.test(w.en) ? 'an' : 'a') : w.article;
+    return article ? article + ' ' + w.en : w.en;
+  }
   function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
   // Resolve raw inputs into story terms.
@@ -149,30 +162,50 @@
     // Never show the private family nickname in a story other families may see.
     if (/^k\.?\s*o\.?$/i.test(nick)) nick = '';
 
-    var t = lookup(TOYS, rawToy);
-    var toy;
-    if (t) toy = { id: t.id, en: t.en, zh: t.zh, emoji: t.emoji, kind: t.kind, known: true };
-    else if (rawToy && !isCJK(rawToy)) toy = { id: 'custom', en: rawToy.toLowerCase(), zh: rawToy, emoji: '🧸', kind: 'toy', known: false };
-    else toy = { id: 'teddy', en: 'teddy bear', zh: rawToy || '泰迪熊', emoji: '🧸', kind: 'toy', known: !rawToy, customZh: !!rawToy };
+    var raw = { toy: rawToy, place: rawPlace, word: rawWord, nickname: nick };
+    var missing = [];
+    function english(field) {
+      if (!isCJK(raw[field])) return raw[field];
+      var en = clean(input[field + 'En'], LIMITS[field]);
+      if (!/[a-z]/i.test(en) || isCJK(en)) {
+        missing.push(field);
+        return '';
+      }
+      raw[field + 'En'] = en;
+      return en;
+    }
 
-    var p = lookup(PLACES, rawPlace);
+    var t = lookup(TOYS, rawToy || 'teddy');
+    var toy = t ? { id: t.id, en: t.en, zh: t.zh, emoji: t.emoji, kind: t.kind, known: true }
+      : { id: 'custom', en: english('toy').toLowerCase(), zh: rawToy, kind: 'toy', known: false };
+
+    var p = lookup(PLACES, rawPlace || 'park');
     var place;
-    if (p) place = { id: p.id, en: p.en, zh: p.zh, scene: p.scene, known: true,
+    if (p) place = { id: p.id, en: p.en, zh: isCJK(rawPlace) ? rawPlace : p.zh, scene: p.scene, known: true,
       to: p.to || ('to the ' + p.en), at: p.at || ('at the ' + p.en), bye: p.bye || p.en };
-    else if (rawPlace && !isCJK(rawPlace)) { var pe = rawPlace.toLowerCase().replace(/^the\s+/, '');
-      place = { id: 'custom', en: pe, zh: rawPlace, scene: 'generic', known: false, to: 'to the ' + pe, at: 'at the ' + pe, bye: pe }; }
-    else place = { id: 'park', en: 'park', zh: rawPlace || '公園', scene: 'park', known: !rawPlace, customZh: !!rawPlace, to: 'to the park', at: 'at the park', bye: 'park' };
+    else {
+      var pe = english('place').replace(/^the\s+/i, '');
+      var destination = /'s\s/i.test(pe) ? pe : 'the ' + pe;
+      place = { id: 'custom', en: pe, zh: rawPlace, scene: 'generic', known: false,
+        to: 'to ' + destination, at: 'at ' + destination, bye: pe };
+    }
 
-    var w = lookup(WORDS, rawWord);
-    var word;
-    if (w) word = { en: w.en, zh: w.zh, type: w.type, hex: w.hex, emoji: w.emoji, known: true };
-    else if (rawWord && !isCJK(rawWord)) word = { en: rawWord.toLowerCase(), zh: rawWord, type: 'thing', known: false };
-    else word = { en: rawWord ? rawWord : 'happy', zh: rawWord || '開心', type: rawWord ? 'thing' : 'feeling', emoji: rawWord ? undefined : '😊', known: !rawWord, customZh: !!rawWord, zhOnly: !!rawWord };
+    var w = lookup(WORDS, rawWord || 'happy');
+    var en = w ? w.en : english('word').toLowerCase();
+    // Use the corresponding grammar if the parent supplied a known English term.
+    if (!w) w = WORDS.find(function (entry) { return key(entry.en) === key(en); });
+    if (!w && /s$/.test(en)) {
+      var single = WORDS.find(function (entry) { return entry.type === 'thing' && entry.article === undefined && entry.en + 's' === en; });
+      if (single) w = Object.assign({}, single, { en: en, article: '' });
+    }
+    var word = w ? { en: w.en, zh: isCJK(rawWord) ? rawWord : w.zh, type: w.type,
+      article: w.article, hex: w.hex, emoji: w.emoji, known: true }
+      : { en: en, zh: rawWord, type: 'thing', known: false };
 
     var hero = nick ? cap(nick) : 'Friend';
     var heroZh = nick || '小朋友';
     return { toy: toy, place: place, word: word, nick: nick, hero: hero, Hero: cap(hero), heroZh: heroZh,
-      raw: { toy: rawToy, place: rawPlace, word: rawWord, nickname: nick } };
+      raw: raw, missing: missing };
   }
 
   function placeGoZh(P) { return P.id === 'home' ? '待在家裡' : ((P.id === 'bus' || P.id === 'train') ? '搭' + P.zh : '去' + P.zh); }
@@ -213,16 +246,16 @@
       case 'social':
         return { en: Tn + ' says, "' + W1 + '!" ' + c.Hero + ' says, "' + W1 + ', ' + titleCase(T.en) + '!"', zh: T.zh + '說：「' + W.zh + '！」' + Hz + '說：「' + W.zh + '，' + T.zh + '！」', art: 'social' };
       default:
-        if (W.zhOnly) return { en: c.Hero + ' learns a new word: "' + W.zh + '." ' + Tn + ' says it too!', zh: Hz + '學了一個新詞：「' + W.zh + '」。' + T.zh + '也跟著說！', art: 'thing' };
-        if (!W.known) return { en: c.Hero + ' finds ' + article(W.en) + ' ' + W.en + ' and says, ' + wq, zh: Hz + '找到了「' + W.zh + '」，說：' + zq, art: 'thing' };
-        return { en: 'Look! ' + c.Hero + ' sees ' + article(W.en) + ' ' + W.en + '. ' + wq + ' says ' + c.hero + '.', zh: '看！' + Hz + '看到一個' + W.zh + '。' + zq + Hz + '說。', art: 'thing' };
+        // Free text may be a mass noun, a plural, a verb or a phrase. Quote it directly.
+        if (!W.known) return { en: c.Hero + ' says, ' + wq + ' ' + Tn + ' ' + toySay(T) + ' it too!', zh: Hz + '說：' + zq + T.zh + '也跟著說！', art: 'thing' };
+        return { en: 'Look! ' + c.Hero + ' sees ' + nounPhrase(W) + '. ' + wq + ' says ' + c.hero + '.', zh: '看！' + Hz + '看到' + W.zh + '。' + zq + Hz + '說。', art: 'thing' };
     }
   }
 
   function sayWord(c) {
     var W = c.word;
-    var w = W.zhOnly ? W.zh : W.en;
-    return { en: 'Can you say "' + w + '"? ' + cap(w) + '!', zh: W.zhOnly ? '你會說「' + W.zh + '」嗎？' : '你會說「' + w + '」嗎？（' + W.zh + '）', art: 'say' };
+    var w = W.en;
+    return { en: 'Can you say "' + w + '"? ' + cap(w) + '!', zh: '你會說「' + w + '」嗎？（' + W.zh + '）', art: 'say' };
   }
 
   var SHAPES = [
@@ -290,6 +323,7 @@
 
   function build(input, shapeIndex) {
     var c = resolve(input || {});
+    if (c.missing.length) return { inputs: c.raw, missing: c.missing, pages: [] };
     var n = SHAPES.length;
     var idx = (typeof shapeIndex === 'number') ? ((shapeIndex % n) + n) % n
       : hash([c.toy.en, c.place.en, c.word.en, c.nick].join('|')) % n;

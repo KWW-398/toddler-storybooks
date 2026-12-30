@@ -27,7 +27,9 @@ main { padding: 0 12px 24px; }
 .start:active { transform: translateY(2px); box-shadow: 0 2px 0 #c9651d; }
 .grownup { font-size: .78rem; opacity: .6; }
 .card .big span { display: inline-block; }
-.layer .card { position: relative; z-index: 1; }
+.layer .card { position: relative; z-index: 1; max-height: 100%; overflow-y: auto; }
+#skipQuestion { display: block; margin: 12px auto; min-height: 44px; padding: 6px 14px; border: 1px solid #ae884e; border-radius: 14px; background: #fffaf0; font: inherit; font-size: .9rem; color: inherit; cursor: pointer; }
+#skipQuestion[hidden] { display: none; }
 .err { color: #b3261e; font-weight: 700; }
 
 #cue {

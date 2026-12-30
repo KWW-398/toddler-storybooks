@@ -20,10 +20,10 @@ const c = RetryFlow.ask({
   modelText: 'ba... naa... na. Banana!',  // what the voice says when modelling the word
   promptText: 'Can you say banana?',
   onState(s)  { /* s.phase: prompting | listening | modeling | success | final-model; s.tryNumber, s.threshold, s.message */ },
-  onResult(r) { /* { passed, reason: match | voice-attempt-pass | final-model | skipped | cancelled, tries, bestScore, bestTranscript } */ },
+  onResult(r) { /* { passed, outcome, reason, tries, bestScore, bestTranscript } */ },
   onDebug(e)  {}, onVadLevel(l) {},
 });
-await c.promise;   // same object passed to onResult
+await c.promise;   // same object passed to onResult for completed turns
 c.cancel(); c.skip();                       // e.g. hidden grown-up "skip" key
 c.simulateRecognition(['nana'], true);      // test hooks
 c.simulateVad({ durationMs: 400 });
@@ -41,9 +41,11 @@ Other exports: `scoreAttempt(alternatives, target, synonyms)`, `getThresholdForT
    vowel removed ("bookuh" -> "book"). The phonetic key: r/l -> w (covers r/l swaps and toddler gliding),
    v -> w, th -> d/f/s, sh/ch -> s, k/c/q unification, cluster reduction ("kween", "keen" for clean), and
    final-consonant drop ("cah", "ca" for car/cat). Score is 0..1.
-2. **Voice activity (local).** getUserMedia + AnalyserNode RMS above an adaptive noise floor for at least
-   `vadMinMs` (250 ms default) counts as a real attempt, even when nothing is recognized. Ignored while the app
-   is speaking plus a 350 ms tail.
+2. **Voice activity (local).** The detector calibrates on ambient audio, then looks for a fresh
+   rise, a changing envelope and a release. Steady plateaus update the noise floor. Ordinary
+   attempts need `vadMinMs` (250 ms by default). A short, loud burst can count even when
+   clipping flattens the middle. Actual speech on TV can still sound like an answer.
+   The detector is muted during app speech and for a 350 ms tail.
 3. **Ladder.** Try 1 needs the strictness threshold (Strict 0.78, Normal 0.62, Loose 0.45). A miss or silence
    gets warm encouragement, a slow modelled word via speechSynthesis (en-US), and a looser threshold. On the final
    try (default 3) any real voice attempt passes ("Great trying! Banana!"). If the child stays silent, the app
@@ -108,3 +110,17 @@ books, Bunny's Picnic Rescue, the Woodland read-together books and Miss Sunny. `
 provides the shared listening indicator and parent override. Pages that only listen for page-turn commands
 show the volume indicator but do not use the retry ladder.
 Test: `python3 shared/story-voice.headless_check.py`.
+
+### Turn results and time limits
+
+Use `outcome` for progress. Only `matched` and `sound-attempt` grow the garden.
+`parent`, `modeled` and `skipped` also let play continue. A cancellation keeps
+`reason: "cancelled"` and is excluded from practice history. Existing `reason`
+values are still available. The garden switch controls the local history of the
+last 200 outcomes (time, try count and outcome) and 2,000 practice rows (also
+including the target or chosen word). Reset removes both. No transcript is saved.
+
+A pending microphone prompt offers a skip button after 800 ms. Pages already
+showing that control can pass `hasSkipButton: true`. The default `micTimeoutMs`
+is 6,000. A late permission grant is immediately released. Optional
+`turnTimeoutMs` bounds waiting across all tries, including hints and permission.

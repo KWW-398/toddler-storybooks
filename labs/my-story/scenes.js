@@ -150,6 +150,16 @@
       el('rect', { x: 510, y: 240, width: 50, height: 40, fill: '#bfe6ff' }, p);
       el('rect', { x: 660, y: 240, width: 50, height: 40, fill: '#bfe6ff' }, p);
     },
+    nightMarket: function (p) {
+      BG.night(p);
+      [0, 640].forEach(function (x) {
+        el('rect', { x: x, y: 230, width: 160, height: 180, fill: '#fff1bb' }, p);
+        el('rect', { x: x, y: 330, width: 160, height: 80, fill: '#ab643a' }, p);
+        el('rect', { x: x, y: 185, width: 160, height: 60, rx: 12, fill: '#ed695b' }, p);
+        emoji(p, x ? '🍢' : '🧋', x + 80, 290, 65);
+      });
+      for (var x = 55; x < 800; x += 136) emoji(p, '🏮', x, 85, 58);
+    },
     night: function (p) {
       sky(p, '#1f2a5a', '#4a5a9a');
       el('circle', { cx: 680, cy: 90, r: 40, fill: '#fff4c2' }, p);
@@ -170,14 +180,15 @@
     var g = el('g', { transform: 'translate(' + x + ' ' + y + ')' }, p);
     el('rect', { x: -w / 2 + 6, y: -h / 2 + 8, width: w, height: h, rx: 22, fill: '#000', opacity: 0.12 }, g);
     el('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 22, fill: '#fffdf5', stroke: '#f2b33d', 'stroke-width': 7 }, g);
-    var label = W.zhOnly ? W.zh : W.en;
+    var label = W.en;
     if (W.type === 'color' && W.hex) {
       el('circle', { cx: -w / 2 + 48, cy: 0, r: 30, fill: W.hex, stroke: '#c9c2ad', 'stroke-width': 3 }, g);
       var t = el('text', { x: 34, y: 4, 'font-size': label.length > 6 ? 34 : 46, 'font-weight': 800, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#2d3a4a', 'font-family': 'system-ui, sans-serif' }, g);
       t.textContent = label;
     } else {
       if (W.emoji) emoji(g, W.emoji, 0, -22, 48);
-      var t2 = el('text', { x: 0, y: W.emoji ? 34 : 4, 'font-size': label.length > 8 ? 32 : (label.length > 5 ? 40 : 52), 'font-weight': 800, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#2d3a4a', 'font-family': 'system-ui, sans-serif' }, g);
+      var fontSize = label.length > 8 ? Math.min(32, (w - 20) / (label.length * .6)) : (label.length > 5 ? 40 : 52);
+      var t2 = el('text', { x: 0, y: W.emoji ? 34 : 4, 'font-size': fontSize, 'font-weight': 800, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#2d3a4a', 'font-family': 'system-ui, sans-serif' }, g);
       t2.textContent = label;
     }
     return g;
@@ -221,7 +232,18 @@
   function toy(p, story, x, y, size) {
     var T = story.terms.toy;
     el('ellipse', { cx: x, cy: y + size * 0.48, rx: size * 0.45, ry: size * 0.1, fill: '#000', opacity: 0.12 }, p);
-    if (T.id === 'custom' || (T.known === false && T.customZh)) {
+    if (T.id === 'capybara') {
+      var g = el('g', { transform: 'translate(' + x + ' ' + y + ') scale(' + size / 100 + ')' }, p);
+      [-14, 32].forEach(function (x) {
+        el('rect', { x: x, y: 25, width: 12, height: 22, rx: 5, fill: '#814729' }, g);
+      });
+      el('ellipse', { cx: 9, cy: 10, rx: 42, ry: 31, fill: '#bc753d' }, g);
+      el('circle', { cx: -7, cy: -32, r: 8, fill: '#814729' }, g);
+      el('rect', { x: -51, y: -32, width: 61, height: 49, rx: 20, fill: '#d39858' }, g);
+      el('ellipse', { cx: -39, cy: 1, rx: 16, ry: 14, fill: '#9c6038' }, g);
+      el('ellipse', { cx: -49, cy: -6, rx: 6, ry: 4, fill: '#48281a' }, g);
+      el('path', { d: 'M-27 -15 Q-22 -10 -17 -15 M-48 5 Q-42 10 -36 5', fill: 'none', stroke: '#48281a', 'stroke-width': 2, 'stroke-linecap': 'round' }, g);
+    } else if (T.id === 'custom') {
       // unknown toy: a wrapped present with a star, so any toy fits
       emoji(p, '🎁', x, y, size);
     } else emoji(p, T.emoji, x, y, size);

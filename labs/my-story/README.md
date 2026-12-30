@@ -9,4 +9,4 @@ sentences per page and a Traditional Chinese translation for the parent.
 - Pictures are SVG scenes drawn in `scenes.js` (place backgrounds, a generic child character, toy emoji, a word card).
 - Narration uses the browser's speechSynthesis (en-US, rate 0.8). "Read to me" reads each page and turns it automatically.
 - Saved stories live in localStorage under `tsb-my-stories-v1` ("My stories" list, up to 30).
-- Parents can type English or common Traditional Chinese words (e.g. 小汽車, 海邊, 跳); unknown Chinese words fall back to a default and keep the parent's Chinese in the translation.
+- Parents can type English or common Traditional Chinese words (e.g. 水豚, 夜市, 跳). If a term is missing from the built-in vocabulary, the form asks for English before making the story. Both versions are saved together in this browser. Older stories with missing translations open in the form for correction.

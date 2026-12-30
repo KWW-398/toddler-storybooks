@@ -11,14 +11,33 @@
   function vis(p) { return p && (p.visibility == null || p.visibility >= 0.5); }
   function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 
-  // Pick the largest (closest) person: biggest shoulder width + torso length.
-  function pickPerson(poses, aspect) {
-    if (!poses || !poses.length) return null;
-    var best = null, bestSize = -1;
-    for (var i = 0; i < poses.length; i++) {
+  // Acquire at the horizontal center. Follow the same torso across changes
+  // in detection order, briefly waiting for it if another person occludes it.
+  // Supply a fresh track object per game. A new id starts a new gesture.
+  function pickPerson(poses, aspect, track, t) {
+    aspect = aspect || 4 / 3;
+    var previous = track && t - track.seen < 900 ? track.body : null;
+    var best = null, body = null, bestScore = Infinity;
+    for (var i = 0; poses && i < poses.length; i++) {
       var f = features(poses[i], aspect);
       if (!f) continue;
-      if (f.size > bestSize) { bestSize = f.size; best = poses[i]; }
+      var x = (f.sh.x + f.hip.x) / (2 * aspect);
+      var score = Math.abs(x - 0.5);
+      if (!previous && score > 0.22) continue; // wait for a centered player
+      if (previous) {
+        var dx = Math.abs(x - previous.x), dy = Math.abs(f.hip.y - previous.y);
+        var scale = Math.abs(Math.log(f.size / previous.size));
+        if (dx > 0.14 || dy > 0.22 || scale > 0.43) continue;
+        score = dx + dy * 0.5 + scale * 0.25;
+      }
+      if (score < bestScore) {
+        bestScore = score; best = poses[i];
+        body = { x: x, y: f.hip.y, size: f.size };
+      }
+    }
+    if (track && best) {
+      if (!previous) track.id = (track.id || 0) + 1;
+      track.body = body; track.seen = t;
     }
     return best;
   }
@@ -66,7 +85,7 @@
     hands_up: function (f) {
       return f.arms.some(function (a) { return a.ok && a.wrist.y < f.sh.y - 0.55 * f.unit; });
     },
-    clap: function (f) {
+    hands_together: function (f) {
       var a = f.arms[0], b = f.arms[1];
       if (!a.ok || !b.ok) return false;
       if (dist(a.wrist, b.wrist) > 0.5 * f.unit) return false;
@@ -92,7 +111,7 @@
 
   var MOVES = [
     { id: 'hands_up', prompt: 'Hands up high!', say: 'Up! Hands up!', hold: 500 },
-    { id: 'clap', prompt: 'Clap, clap!', say: 'Clap! Clap, clap!', hold: 350 },
+    { id: 'clap', prompt: 'Clap, clap!', say: 'Clap! Clap, clap!', hold: 0 },
     { id: 'jump', prompt: 'Jump!', say: 'Jump! You jumped!', hold: 0 },
     { id: 'wave', prompt: 'Wave hello!', say: 'Hello! Wave hello!', hold: 0 },
     { id: 'touch_head', prompt: 'Touch your head!', say: 'Head! Touch your head!', hold: 500 },
@@ -103,7 +122,9 @@
   Detector.prototype.reset = function (moveId) {
     this.move = moveId || this.move;
     this.holdMs = 0; this.lastT = null; this.done = false;
-    this.hist = []; this.baseHip = null; this.airborne = false; this.peak = 0;
+    this.hist = []; this.lastSeen = null;
+    this.base = null; this.airborne = false; this.peak = 0;
+    this.openT = null; this.closedT = null;
     this.progress = 0;
   };
   // Feed one frame: f = features() or null (no person), t = ms timestamp.
@@ -112,11 +133,13 @@
     var dt = this.lastT == null ? 0 : Math.min(200, Math.max(0, t - this.lastT));
     this.lastT = t;
     if (this.done) return { matched: true, progress: 1, done: true };
+    if (this.lastSeen != null && t - this.lastSeen > 400) { this.reset(); dt = 0; }
     if (!f) { // no person: pause, slowly lose hold
       this.holdMs = Math.max(0, this.holdMs - dt);
       this.progress = this.holdMs / 500;
       return { matched: false, progress: this.progress, done: false };
     }
+    this.lastSeen = this.lastT = t;
     var matched = false, need = 500;
     if (POSES[this.move]) {
       matched = !!POSES[this.move](f);
@@ -125,6 +148,9 @@
       if (matched) this.holdMs += dt; else this.holdMs = Math.max(0, this.holdMs - dt * 1.5);
       this.progress = Math.min(1, this.holdMs / need);
       if (this.holdMs >= need) this.done = true;
+    } else if (this.move === 'clap') {
+      matched = this.clap(f, t);
+      if (matched) { this.progress = 1; this.done = true; }
     } else if (this.move === 'jump') {
       matched = this.jump(f, t);
       this.progress = matched ? 1 : Math.min(0.9, this.peak / 0.14);
@@ -135,22 +161,64 @@
     }
     return { matched: matched, progress: this.progress, done: this.done };
   };
-  // Jump: hips rise then fall relative to a slow standing baseline, scaled by body size.
+  // Require apart -> together -> apart. Distinct distance thresholds
+  // prevent small wrist jitter from turning a static pose into a clap.
+  Detector.prototype.clap = function (f, t) {
+    var a = f.arms[0], b = f.arms[1];
+    if ((this.openT != null && t - this.openT > 1200) ||
+        (this.closedT != null && t - this.closedT > 650)) {
+      this.openT = this.closedT = null;
+      this.progress = 0;
+    }
+    if (!a.ok || !b.ok) return false;
+    if (dist(a.wrist, b.wrist) > 0.8 * f.unit) {
+      if (this.closedT != null) return true;
+      this.openT = t;
+      this.progress = 0.25;
+    } else if (this.openT != null && this.closedT == null && POSES.hands_together(f)) {
+      this.closedT = t;
+      this.progress = 0.7;
+    }
+    return false;
+  };
+
+  // Measure displacement in image coordinates, scaled once by standing
+  // size. Require a short rise and landing, with corroborating body motion.
   Detector.prototype.jump = function (f, t) {
-    var hip = f.hip.y / f.unit; // in body units
-    if (this.baseHip == null) { this.baseHip = hip; return false; }
-    var rise = this.baseHip - hip; // positive = hips higher than standing
-    if (!this.airborne) {
-      if (rise > 0.13) { this.airborne = true; this.peak = rise; this.airT = t; }
-      else { this.baseHip += (hip - this.baseHip) * 0.08; this.peak = Math.max(0, rise); }
+    var b = this.base;
+    if (!b || (this.airborne && t - this.airT > 900) ||
+        f.unit < b.unit * 0.7 || f.unit > b.unit * 1.3) {
+      this.base = { hip: f.hip.y, unit: f.unit, shoulder: f.sh && f.sh.y,
+        ankle: f.anklesVisible ? f.ankleY : null };
+      this.airborne = false; this.peak = 0;
       return false;
     }
-    this.peak = Math.max(this.peak, rise);
-    if (rise < this.peak * 0.45) { // came back down
-      this.airborne = false; this.baseHip = hip;
-      return this.peak >= 0.13 && (t - this.airT) < 1600;
+    var rise = (b.hip - f.hip.y) / b.unit;
+    if (!this.airborne && rise < 0.1) {
+      b.hip += (f.hip.y - b.hip) * 0.08;
+      if (f.sh) b.shoulder += (f.sh.y - b.shoulder) * 0.08;
+      if (f.anklesVisible) {
+        if (b.ankle == null) b.ankle = f.ankleY;
+        else b.ankle += (f.ankleY - b.ankle) * 0.08;
+      }
+      this.peak = 0;
+      return false;
     }
-    if (t - this.airT > 1600) { this.airborne = false; this.baseHip = hip; } // stood on something / walked
+    if (!this.airborne) {
+      this.airborne = true; this.airT = t;
+      this.peak = 0; this.risingFrames = 0; this.lift = false;
+    }
+    this.peak = Math.max(this.peak, rise);
+    if (rise > 0.1) {
+      this.risingFrames++;
+      var torsoUp = !f.sh || b.shoulder - f.sh.y > 0.06 * b.unit;
+      var feetUp = b.ankle == null || !f.anklesVisible || b.ankle - f.ankleY > 0.04 * b.unit;
+      if (torsoUp && feetUp) this.lift = true;
+    }
+    if (rise < this.peak * 0.45) {
+      this.airborne = false;
+      return this.peak >= 0.14 && this.risingFrames >= 2 && this.lift;
+    }
     return false;
   };
   // Wave: one raised hand (wrist above elbow, around shoulder height or higher) swings side to side.

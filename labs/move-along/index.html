@@ -7,7 +7,7 @@
 <link rel="icon" href="../../favicon.png">
 <meta name="theme-color" content="#fff4d6">
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="move-along.css?v=1">
+<link rel="stylesheet" href="move-along.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -25,7 +25,7 @@
       <div id="found" class="found" data-state="off"><span class="dot"></span><span id="foundText">Looking for you…</span></div>
       <svg id="ring" class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" class="ring-bg"/><circle cx="50" cy="50" r="46" class="ring-fg" id="ringFg"/></svg>
     </div>
-    <p id="frameHint" class="frame-hint">Stand where you can see your whole body. <span lang="zh-Hant">站在鏡頭看得到全身的地方。</span></p>
+    <p id="frameHint" class="frame-hint">Stand in the middle with your whole body in view. <span lang="zh-Hant">請站在畫面中間，讓鏡頭看到你的全身。</span></p>
   </section>
 
   <section class="show-panel" aria-label="Sunny shows the move">
@@ -47,8 +47,12 @@
         </g>
       </svg>
     </div>
-    <p id="cue" class="cue">Move and learn! <span lang="zh-Hant">動一動學英文</span></p>
+    <p id="cue" class="cue" aria-live="polite">Move and learn! <span lang="zh-Hant">動一動學英文</span></p>
     <p id="cueZh" class="cue-zh" lang="zh-Hant"></p>
+    <div id="manual" hidden>
+      <button type="button" id="manualDone">✓ Done <span lang="zh-Hant">完成</span></button>
+      <button type="button" id="manualSkip">Skip <span lang="zh-Hant">跳過</span></button>
+    </div>
     <button id="startBtn" class="big" type="button">▶ Start <span lang="zh-Hant">開始</span></button>
   </section>
 </main>
@@ -59,8 +63,8 @@
   <pre id="debug" hidden></pre>
 </footer>
 
-<script src="gestures.js?v=1"></script>
+<script src="gestures.js?v=2"></script>
 <script src="../../shared/analytics.js?v=1" defer></script>
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

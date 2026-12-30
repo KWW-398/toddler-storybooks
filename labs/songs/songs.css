@@ -40,6 +40,8 @@ legend{font-weight:700;padding:0 8px;font-size:.95rem}
 .secondary{font-size:1.1rem;padding:16px 26px}
 .quiet{font-size:.88rem;flex:none}
 .load-status{text-align:center;min-height:24px;color:#756352;font-size:.9rem}
+#parents{display:flex;justify-content:center;gap:10px;margin-top:8px}
+#parents button{min-height:44px}
 .player-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:24px 0 14px}
 .player-top h1{font-size:clamp(1.2rem,3vw,1.8rem);margin:0;text-align:center;letter-spacing:0}
 .progress{height:7px;background:#eee2c9;border-radius:10px;overflow:hidden;margin-bottom:14px}

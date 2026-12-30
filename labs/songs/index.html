@@ -59,6 +59,10 @@
         </div>
         <div id="confetti" class="confetti" aria-hidden="true"></div>
       </div>
+      <div id="parents" hidden>
+        <button class="quiet" id="approve" type="button">✓ <span lang="zh-Hant">算完成</span></button>
+        <button class="quiet" id="skip" type="button">Skip · <span lang="zh-Hant">跳過</span></button>
+      </div>
       <div id="ending" class="ending" hidden>
         <button id="again" class="primary" type="button">↻ Sing again</button>
         <button id="endSongs" class="secondary" type="button">Another song</button>
@@ -70,9 +74,9 @@
     <p>Privacy: This page does not record or save audio. Your browser may send speech to Google or Apple for speech recognition. <span lang="zh-Hant">本頁不會錄音或儲存音訊；瀏覽器可能將語音傳送給 Google 或 Apple 進行辨識。</span> <a href="../../privacy/">Privacy</a></p>
     <details>
       <summary>Tips for parents · <span lang="zh-Hant">給家長的小提示</span></summary>
-      <p>Sit together and listen. When the music stops, encourage the child to say the missing word. If needed, the song models the word and tries again. After three tries, the song continues.</p>
-      <p lang="zh-Hant">建議大人陪著一起聽。音樂停下時，鼓勵小朋友說出缺少的單字；需要時會示範發音。第三次嘗試時，小朋友只要出聲就能過關。</p>
-      <p>Grown-up keys: <kbd>Space</kbd> = success · <kbd>→</kbd> = skip. Best with Chrome or Edge; allow microphone access when starting.</p>
+      <p>Sit together and listen. When the music stops, encourage the child to say the missing word. If needed, the song models the word and tries again. After at most eight seconds, the song sings the word and continues.</p>
+      <p lang="zh-Hant">建議大人陪著一起聽。音樂停下時，鼓勵小朋友說出缺少的單字；需要時會示範發音。每個空格最多等八秒，接著會唱出答案。</p>
+      <p>Grown-up keys: <kbd>Space</kbd> = success · <kbd>→</kbd> = skip. Best with Chrome or Edge; allow microphone access at the first blank.</p>
       <p>Traditional public-domain nursery songs, with a music-box melody and cheerful spoken lyrics.</p>
     </details>
   </footer>

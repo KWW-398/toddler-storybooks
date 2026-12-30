@@ -128,6 +128,9 @@ async def main():
         errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(BASE + '/labs/interactive-video/?test=1', wait_until='load')
+        check('youtube: no player or API request before Start', await pg.evaluate(
+            "!InteractiveVideo.adapter() && !document.querySelector('script[src*=iframe_api], #videoMount iframe')"))
+        await pg.click('#startBtn')
         try:
             await pg.wait_for_function("InteractiveVideo.adapter() && document.getElementById('loading').hidden", timeout=25000)
             ready = True
@@ -145,7 +148,6 @@ async def main():
             body = 'ERR ' + str(e)
         check('youtube: embed does not show "Video unavailable"', 'unavailable' not in body.lower() and 'error' not in body.lower()[:200], body[:200])
         await pg.screenshot(path=SHOTS + '/yt-start.png')
-        await pg.click('#startBtn')
         await pg.wait_for_timeout(6000)
         s = await state(pg)
         print('   youtube after start:', s['phase'], round(s['time'], 2), s['paused'])

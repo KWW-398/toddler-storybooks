@@ -7,6 +7,8 @@
   var A = window.Analytics || { open: function () {}, page: function () {}, complete: function () {} };
 
   var state = { story: null, id: null, page: 0, auto: false, showZh: true, speakSeq: 0, startedAt: 0 };
+  var fields = ['toy', 'place', 'word'];
+  var pendingSaved = null;
   try { state.showZh = localStorage.getItem(ZH_KEY) !== '0'; } catch (_) {}
 
   // ---------- saved stories ----------
@@ -36,20 +38,30 @@
       var li = document.createElement('li');
       var open = document.createElement('button');
       open.type = 'button'; open.className = 'open';
-      open.textContent = e.title + ' ';
-      var sm = document.createElement('small');
       var inp = e.inputs || {};
-      sm.textContent = (e.titleZh || '') + ' · ' + [inp.toy, inp.place, inp.word].filter(Boolean).join(' · ');
+      // Older saved titles may still contain a fallback instead of the family's words.
+      var story = G.build(inp, e.shapeIndex);
+      open.textContent = (story.missing ? 'Add English · 補上英文' : story.title) + ' ';
+      var sm = document.createElement('small');
+      sm.textContent = [story.titleZh, inp.toy, inp.place, inp.word].filter(Boolean).join(' · ');
       open.appendChild(sm);
       open.addEventListener('click', function () {
+        if (story.missing) {
+          fillForm(story.inputs);
+          pendingSaved = e;
+          askEnglish(story.missing);
+          return;
+        }
+        pendingSaved = null;
         state.id = e.id;
-        openStory(G.build(e.inputs || {}, e.shapeIndex));
+        openStory(story);
       });
       var del = document.createElement('button');
       del.type = 'button'; del.className = 'del'; del.setAttribute('aria-label', 'Delete · 刪除'); del.textContent = '🗑️';
       del.addEventListener('click', function () {
         storeSaved(loadSaved().filter(function (x) { return x.id !== e.id; }));
         if (state.id === e.id) state.id = null;
+        if (pendingSaved && pendingSaved.id === e.id) pendingSaved = null;
         renderSaved();
       });
       li.appendChild(open); li.appendChild(del);
@@ -68,7 +80,7 @@
     CHIPS[k].forEach(function (c) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'chip'; b.textContent = c[0] + ' ' + c[1];
-      b.addEventListener('click', function () { $(k).value = c[1]; $(k).focus(); });
+      b.addEventListener('click', function () { $(k).value = c[1]; fieldChanged(k); $(k).focus(); });
       box.appendChild(b);
     });
   });
@@ -153,18 +165,58 @@
   }
 
   // ---------- form ----------
+  function readForm() {
+    var inputs = { nickname: $('nickname').value };
+    fields.forEach(function (k) {
+      inputs[k] = $(k).value;
+      inputs[k + 'En'] = $(k + 'En').value;
+    });
+    return inputs;
+  }
+  function showPrompts(c) {
+    fields.forEach(function (k) {
+      $(k + 'Prompt').hidden = !c.raw[k + 'En'] && !c.missing.includes(k);
+    });
+  }
+  function fieldChanged(k) {
+    pendingSaved = null;
+    // Never apply a previous translation to a different Chinese term.
+    $(k + 'En').value = '';
+    $('formError').hidden = true;
+    showPrompts(G.resolve(readForm()));
+  }
+  fields.forEach(function (k) {
+    $(k).addEventListener('input', function () { fieldChanged(k); });
+  });
+  $('nickname').addEventListener('input', function () { pendingSaved = null; });
+  function fillForm(inp) {
+    $('nickname').value = inp.nickname || '';
+    fields.forEach(function (k) {
+      $(k).value = inp[k] || '';
+      $(k + 'En').value = inp[k + 'En'] || '';
+    });
+    $('formError').hidden = true;
+    showPrompts(G.resolve(inp));
+  }
+  function askEnglish(missing) {
+    $('formError').hidden = false;
+    $('formError').textContent = 'Please add the English translation. · 請在新增的欄位填寫英文。';
+    $(missing[0] + 'En').focus();
+  }
   $('storyForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var inputs = { toy: $('toy').value, place: $('place').value, word: $('word').value, nickname: $('nickname').value };
-    var c = G.resolve(inputs);
+    var c = G.resolve(readForm());
+    showPrompts(c);
     var err = $('formError');
-    if (!c.raw.toy && !c.raw.place && !c.raw.word) {
-      err.hidden = false; err.textContent = 'Please fill in at least one box. · 請至少填一格。';
+    if (!c.raw.toy || !c.raw.place || !c.raw.word) {
+      err.hidden = false; err.textContent = 'Please fill in the toy, place and word. · 請填寫玩具或動物、地點和單字。';
       return;
     }
+    if (c.missing.length) { askEnglish(c.missing); return; }
     err.hidden = true;
-    state.id = null;
-    var story = G.build(inputs);
+    state.id = pendingSaved && pendingSaved.id;
+    var story = G.build(c.raw, pendingSaved && pendingSaved.shapeIndex);
+    pendingSaved = null;
     saveStory(story);
     openStory(story);
   });
@@ -176,10 +228,7 @@
   });
   $('backBtn').addEventListener('click', function () {
     setAuto(false); stopSpeech();
-    if (state.story) {
-      var inp = state.story.inputs;
-      $('toy').value = inp.toy; $('place').value = inp.place; $('word').value = inp.word; $('nickname').value = inp.nickname;
-    }
+    if (state.story) fillForm(state.story.inputs);
     showReader(false); renderSaved();
   });
   $('anotherBtn').addEventListener('click', function () {

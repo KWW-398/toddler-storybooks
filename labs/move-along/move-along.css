@@ -13,6 +13,8 @@ html,body{margin:0;background:linear-gradient(#fff7e0,#ffe9f1);color:var(--ink);
 .cam-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;font-size:1.1rem;padding:20px}
 .cam-msg.hide{display:none}
 .found{position:absolute;left:12px;top:12px;background:#fffd;border-radius:999px;padding:6px 12px;font-weight:700;display:flex;gap:8px;align-items:center;font-size:.95rem}
+.found[data-state=off]{display:none}
+#manual button{min-height:44px;border:1px solid #8a6506;background:#fff7e0;color:inherit;font:inherit;border-radius:12px;padding:8px 16px;cursor:pointer}
 .found .dot{width:14px;height:14px;border-radius:50%;background:#bbb}
 .found[data-state=ok] .dot{background:var(--ok);box-shadow:0 0 0 4px #3bb27344}
 .found[data-state=adjust] .dot{background:var(--warn)}
@@ -44,10 +46,10 @@ html,body{margin:0;background:linear-gradient(#fff7e0,#ffe9f1);color:var(--ink);
 .body-g{transform-origin:100px 220px}
 .sunny[data-move=hands_up] .arm-l{transform:rotate(160deg)}
 .sunny[data-move=hands_up] .arm-r{transform:rotate(-160deg)}
-.sunny[data-move=clap] .arm-l{transform:rotate(-55deg) }
-.sunny[data-move=clap] .arm-r{transform:rotate(55deg)}
-.sunny[data-move=clap] .arm{animation:clap .5s ease-in-out infinite alternate}
-@keyframes clap{from{filter:none}to{filter:brightness(1.05)}}
+.sunny[data-move=clap] .arm-l{animation:clap-left .75s ease-in-out infinite}
+.sunny[data-move=clap] .arm-r{animation:clap-right .75s ease-in-out infinite}
+@keyframes clap-left{0%,100%{transform:rotate(15deg)}45%,55%{transform:rotate(-46deg)}}
+@keyframes clap-right{0%,100%{transform:rotate(-15deg)}45%,55%{transform:rotate(46deg)}}
 .sunny[data-move=touch_head] .arm-r{transform:rotate(-215deg)}
 .sunny[data-move=airplane] .arm-l{transform:rotate(80deg)}
 .sunny[data-move=airplane] .arm-r{transform:rotate(-80deg)}

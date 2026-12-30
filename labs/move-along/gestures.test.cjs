@@ -58,7 +58,9 @@ for (const mirror of [false, true]) {
   check('hands up both' + m, run('hands_up', rep({ arms: ARMS.up_both, mirror }, 16)).done);
   check('hands up left only' + m, run('hands_up', rep({ arms: ARMS.up_left, mirror }, 16)).done);
   check('hands up right only' + m, run('hands_up', rep({ arms: ARMS.up_right, mirror }, 16)).done);
-  check('clap' + m, run('clap', rep({ arms: ARMS.clap, mirror }, 12)).done);
+  const apart = { arms: ARMS.down, mirror }, together = { arms: ARMS.clap, mirror };
+  check('clap' + m, run('clap', [apart, ...rep(together, 3), apart]).done);
+  check('holding hands together is not a clap' + m, !run('clap', rep(together, 12)).done);
   check('touch head right' + m, run('touch_head', rep({ arms: ARMS.head_right, mirror }, 16)).done);
   check('touch head left' + m, run('touch_head', rep({ arms: ARMS.head_left, mirror }, 16)).done);
   check('airplane' + m, run('airplane', rep({ arms: ARMS.airplane, mirror }, 16)).done);
@@ -75,6 +77,12 @@ check('one arm out is not airplane', !run('airplane', rep({ arms: ARMS.airplane_
 check('hands up is not airplane', !run('airplane', rep({ arms: ARMS.up_both }, 60)).done);
 check('airplane is not hands up', !run('hands_up', rep({ arms: ARMS.airplane }, 60)).done);
 check('clap is not touch head', !run('touch_head', rep({ arms: ARMS.clap }, 60)).done);
+const closed = { arms: ARMS.clap };
+check('open-close without reopening is not a clap', !run('clap', [{}, closed]).done);
+check('open-close below hips is not a clap', !run('clap', [{}, { arms: ARMS.hands_low_together }, {}]).done);
+check('long hold then release is not a clap', !run('clap', [{}, ...rep(closed, 20), {}]).done);
+check('clap cannot span a tracking outage', !run('clap', [{}, closed, ...rep(null, 10), {}]).done);
+check('one-frame contact counts at low frame rate', run('clap', [{}, closed, {}], 125).done);
 // hold time: a brief flash (< hold) does not pass
 check('brief hands up flash does not pass', !run('hands_up', [...rep({ arms: ARMS.up_both }, 5), ...rep({}, 20)]).done);
 check('no person frames ignored', !run('hands_up', rep(null, 60)).done);
@@ -94,6 +102,19 @@ check('slow crouch/stand sway is not jump', !run('jump', Array.from({ length: 80
 check('walking up (rise without return) is not jump', !run('jump', [...rep({}, 20), ...rep({ dy: -0.06 }, 60)]).done);
 check('arm waving is not jump', !run('jump', rep({ arms: ARMS.up_both }, 60)).done);
 
+const changing = new G.Detector('jump');
+check('scale changes with fixed hips are not a jump',
+  ![0.20, 0.215, 0.215, 0.20].some((unit, i) => changing.update({ hip: { y: 0.56 }, unit }, i * 100).done));
+check('single frame pose outlier is not a jump', !run('jump', [{}, { dy: -0.06 }, {}]).done);
+check('jump still counts with moderate scale jitter',
+  run('jump', jumpSeq(0.06).map((o, i) => ({ ...o, scale: i % 2 ? 1.06 : 0.95 }))).done);
+const grounded = new G.Detector('jump');
+check('squatting with feet on the ground is not a jump', !jumpSeq(0.06).some((o, i) =>
+  grounded.update({ ...F(o), ankleY: 0.92 }, i * 50).done));
+const cropped = new G.Detector('jump');
+check('jump with ankles out of view', jumpSeq(0.06).some((o, i) =>
+  cropped.update({ ...F(o), anklesVisible: false }, i * 50).done));
+
 // wave: raised hand swings side to side
 function waveSeq(arm, amp = 0.06, raised = true) {
   const seq = [...rep({}, 5)];
@@ -112,10 +133,19 @@ check('hand held up still is not wave', !run('wave', rep({ arms: ARMS.up_right }
 check('standing is not wave', !run('wave', rep({}, 60)).done);
 check('swinging arm down low is not wave', !run('wave', waveSeq('r', 0.06, false)).done);
 
-// largest person chosen
+// Center the player, then retain that body across brief occlusions or reorderings.
 const big = person({ scale: 1 }), small = person({ scale: 0.4, cx: 0.2 });
 const pick = G.pickPerson([small, big], ASPECT);
-check('largest person picked', pick === big);
+check('centered player picked', pick === big);
+const child = person({ scale: 0.55 }), adult = person({ scale: 1.15, cx: 0.68 });
+const track = {};
+check('small centered child beats a larger adult', G.pickPerson([adult, child], ASPECT, track, 0) === child);
+const moving = person({ scale: 0.55, cx: 0.59 });
+check('tracked child beats a now-centered adult', G.pickPerson([moving, big], ASPECT, track, 100) === moving);
+check('wait instead of switching during occlusion', G.pickPerson([big], ASPECT, track, 250) === null);
+check('child returns', G.pickPerson([big, moving], ASPECT, track, 450) === moving && track.id === 1);
+check('reacquire after a genuine absence', G.pickPerson([big], ASPECT, track, 1450) === big && track.id === 2);
+check('do not lock on a person at the edge first', G.pickPerson([small], ASPECT, {}, 0) === null);
 check('no person -> null', G.pickPerson([], ASPECT) === null);
 check('invisible torso -> no features', G.features(person({ lowVis: true }), ASPECT) === null);
 check('framing ok', G.framing(F({})) === 'ok');

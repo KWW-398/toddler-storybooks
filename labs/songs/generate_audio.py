@@ -57,17 +57,17 @@ M="G4:1 G4:1 F4:1 F4:1 E4:1 E4:1 D4:2"
 
 twinkle=[
  L("Twinkle, twinkle, little star,",A,basic="last"),
- L("How I wonder what you are.",B,basic="last",more=[2]),
+ L("How I wonder what you are.",B,more=[2]),
  L("Up above the world so high,",M,more=[3,5]),
  L("Like a diamond in the sky.",M,basic="last",more=[2]),
  L("Twinkle, twinkle, little star,",A,more=[3]),
- L("How I wonder what you are.",B,basic="last"),
+ L("How I wonder what you are.",B),
 ]
 
 # Row: quarter-note beats; compound 6/8 meter.
 row=[
  L("Row, row, row your boat,", "C4:1.5 C4:1.5 C4:1 D4:.5 E4:1.5",basic="last"),
- L("Gently down the stream.","E4:1 D4:.5 E4:1 F4:.5 G4:3",basic="last",more=[1]),
+ L("Gently down the stream.","E4:1 D4:.5 E4:1 F4:.5 G4:3",more=[1,3]),
  L("Merrily, merrily, merrily, merrily,","C5:.5 C5:.5 C5:.5 G4:.5 G4:.5 G4:.5 E4:.5 E4:.5 E4:.5 C4:.5 C4:.5 C4:.5",more=[3]),
  L("Life is but a dream.","G4:1 F4:.5 E4:1 D4:.5 C4:3",basic="last"),
 ]
@@ -85,12 +85,11 @@ def farm():
           L(f"And on his farm he had a {animal},","D4:1 G4:1 G4:1 G4:1 D4:1 E4:1 E4:1 D4:2",scene=animal,more=[7]),
           L("E-I-E-I-O!","B4:1 B4:1 A4:1 A4:1 G4:3",scene=animal),
           L(f"With {art} {sound}, {sound} here, and {art} {sound}, {sound} there,","D4:.5 D4:.5 G4:1 G4:1 G4:1 D4:.5 D4:.5 G4:1 G4:1 G4:2",scene=animal),
-          L(f"Here {art} {sound},","G4:.5 G4:.5 G4:1",scene=animal,basic="last"),
+          L(f"Here {art} {sound},","G4:.5 G4:.5 G4:1",scene=animal,basic="last" if animal!="pig" else None,more=[2] if animal=="pig" else []),
           L(f"there {art} {sound},","G4:.5 G4:.5 G4:1",scene=animal,more=[2]),
-          L(f"Everywhere {art} {sound}, {sound}.","G4:.5 G4:.5 G4:.5 G4:.5 G4:1 G4:1",scene=animal,basic="last" if animal=="duck" else None),
+          L(f"Everywhere {art} {sound}, {sound}.","G4:.5 G4:.5 G4:.5 G4:.5 G4:1 G4:1",scene=animal,more=[3] if animal=="duck" else []),
         ]
-    # Basic mode: one animal sound per animal, plus the final refrain animal sound.
-    # Cow and pig each end their "Here a ..." line pause on the first animal sound.
+    # Two easy blanks in basic mode, moo and quack.
     out += opening("farm")
     return out
 
@@ -102,7 +101,6 @@ songs=[
 
 SYN={
  "star":["星星","stah","stars"],
- "are":["ar","ah"],
  "wonder":["wonde","wondering"],
  "world":["世界","wor"],
  "high":["hi","高","hih"],
@@ -119,7 +117,7 @@ SYN={
  "pig":["豬","小豬","pi"],
  "duck":["鴨","鴨子","鴨鴨"],
  "moo":["哞","哞哞","mu","muu","moomoo","moo moo"],
- "oink":["嗝","豬叫聲","oink oink","oinks","oik","oi"],
+ "oink":["豬叫聲","oink oink","oinks","oik","oi"],
  "quack":["呱呱","呱","kwak","quack quack","quacks","kwa"],
 }
 EMO={

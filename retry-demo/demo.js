@@ -17,6 +17,15 @@
   ];
   var idx = 0;
   var ctrl = null;
+  var advanceTimer = null;
+
+  function stopCard() {
+    clearTimeout(advanceTimer);
+    if (ctrl) ctrl.cancel();
+    ctrl = null;
+  }
+  window.addEventListener('pagehide', stopCard);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) stopCard(); });
   var settings = RF.loadSettings();
 
   var card = $('card'), msg = $('message'), ladder = $('ladder');
@@ -46,7 +55,7 @@
   WORDS.forEach(function (w, i) {
     var b = document.createElement('button');
     b.type = 'button'; b.textContent = w.emoji; b.setAttribute('aria-label', w.target);
-    b.onclick = function () { if (ctrl) ctrl.cancel(); idx = i; showWord(); msg.textContent = 'Tap Start, then say the word!'; };
+    b.onclick = function () { stopCard(); idx = i; showWord(); msg.textContent = 'Tap Start, then say the word!'; };
     $('picker').appendChild(b);
   });
 
@@ -59,7 +68,7 @@
   }
 
   function start() {
-    if (ctrl) ctrl.cancel();
+    stopCard();
     var w = WORDS[idx];
     settings = RF.loadSettings();
     ctrl = RF.ask({
@@ -96,7 +105,7 @@
         log('result ' + JSON.stringify(r));
         window.__retryDemo.lastResult = r;
         if (r.reason === 'cancelled') return;
-        setTimeout(function () {
+        advanceTimer = setTimeout(function () {
           if (ctrl && ctrl.getState().settled) { idx = (idx + 1) % WORDS.length; showWord(); msg.textContent = 'Next word! Tap Start.'; }
         }, TEST ? 0 : 1600);
       }
@@ -105,7 +114,7 @@
   }
 
   $('startBtn').onclick = start;
-  $('nextBtn').onclick = function () { if (ctrl) ctrl.cancel(); idx = (idx + 1) % WORDS.length; showWord(); };
+  $('nextBtn').onclick = function () { stopCard(); idx = (idx + 1) % WORDS.length; showWord(); };
 
   // ---- Grown-up settings: gear icon or long-press (0.8 s) on the title ----
   function openSettings() { fillSettings(); $('settings').hidden = false; }
@@ -175,7 +184,7 @@
   if (!notes.length) notes.push('Best in Chrome (desktop or Android) or Safari on iPhone/iPad. Speak close to the device.');
   $('caps').textContent = notes.join(' ');
 
-  window.__retryDemo = { words: WORDS, start: start, ctrl: null, lastResult: null, select: function (i) { idx = i; showWord(); } };
+  window.__retryDemo = { words: WORDS, start: start, ctrl: null, lastResult: null, select: function (i) { stopCard(); idx = i; showWord(); } };
   settings = RF.loadSettings();
   $('debugBox').hidden = !settings.debug;
   showWord();

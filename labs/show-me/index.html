@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#fff4dc">
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="../../shared/retry-flow.css?v=1">
-<link rel="stylesheet" href="show-me.css?v=1">
+<link rel="stylesheet" href="show-me.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -50,6 +50,11 @@
       <p id="startNote" class="note"></p>
     </div>
 
+    <div id="pausePanel" class="panel" hidden>
+      <p id="pauseNote" role="status"></p>
+      <button id="resumeBtn" class="big" type="button">▶ Continue · 繼續</button>
+    </div>
+
     <div id="donePanel" class="panel done-panel" hidden>
       <div class="panel-emoji">🎉</div>
       <h2>All done!</h2>
@@ -65,6 +70,8 @@
   </div>
 
   <div id="dots" class="dots" aria-label="Rounds"></div>
+  <button id="parentHelp" type="button" hidden>Parent · 找到了 Found it ✓</button>
+  <p id="fallbackNote" role="status" hidden>Couldn't load the toy finder. Playing with colors only. · 無法辨識物品，改玩顏色。</p>
   <p id="message" class="message">Tap Start to play.</p>
 
   <details class="grownups">
@@ -87,6 +94,6 @@
 <script src="../../shared/analytics-config.js"></script>
 <script src="../../shared/analytics.js"></script>
 <script src="../../shared/retry-flow.js"></script>
-<script type="module" src="show-me.js?v=1"></script>
+<script type="module" src="show-me.js?v=2"></script>
 </body>
 </html>

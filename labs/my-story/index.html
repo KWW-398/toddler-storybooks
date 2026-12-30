@@ -24,22 +24,34 @@
     <form id="storyForm" autocomplete="off">
       <div class="field">
         <label for="toy">Favorite toy or animal <span lang="zh-Hant">最喜歡的玩具或動物</span></label>
-        <input id="toy" name="toy" maxlength="30" placeholder="teddy bear, car, 小兔子…" required>
+        <input id="toy" maxlength="30" placeholder="teddy bear, car, 水豚…" required>
+        <div id="toyPrompt" hidden>
+          <label for="toyEn">Toy or animal in English <span lang="zh-Hant">請填寫這個玩具或動物的英文</span></label>
+          <input id="toyEn" maxlength="30" autocapitalize="none" aria-required="true" placeholder="e.g. otter">
+        </div>
         <div class="chips" data-for="toy"></div>
       </div>
       <div class="field">
         <label for="place">A place you went today <span lang="zh-Hant">今天去的地方</span></label>
-        <input id="place" name="place" maxlength="30" placeholder="park, beach, 動物園…" required>
+        <input id="place" maxlength="30" placeholder="park, beach, 夜市…" required>
+        <div id="placePrompt" hidden>
+          <label for="placeEn">Place in English <span lang="zh-Hant">請填寫這個地點的英文</span></label>
+          <input id="placeEn" maxlength="30" autocapitalize="none" aria-required="true" placeholder="e.g. aquarium">
+        </div>
         <div class="chips" data-for="place"></div>
       </div>
       <div class="field">
         <label for="word">A word the child is learning <span lang="zh-Hant">小朋友正在學的單字</span></label>
-        <input id="word" name="word" maxlength="24" placeholder="red, jump, 蘋果…" required>
+        <input id="word" maxlength="24" placeholder="red, jump, 蘋果…" required>
+        <div id="wordPrompt" hidden>
+          <label for="wordEn">Word in English <span lang="zh-Hant">請填寫這個單字的英文</span></label>
+          <input id="wordEn" maxlength="24" autocapitalize="none" aria-required="true" placeholder="e.g. rice">
+        </div>
         <div class="chips" data-for="word"></div>
       </div>
       <div class="field">
         <label for="nickname">Nickname <span class="opt">optional · 可不填</span> <span lang="zh-Hant">暱稱</span></label>
-        <input id="nickname" name="nickname" maxlength="16" placeholder="Leave blank to say “Friend” · 空白就叫 Friend">
+        <input id="nickname" maxlength="16" placeholder="Leave blank to say “Friend” · 空白就叫 Friend">
         <p class="hint">Optional. If you leave it blank, the story says “Friend” (小朋友). A nickname stays only in this browser and is never sent anywhere.<br>
           <span lang="zh-Hant">可不填。空白時故事會稱呼「Friend」（小朋友）。暱稱只會留在這個瀏覽器裡，不會傳到任何地方。</span></p>
       </div>
@@ -89,8 +101,8 @@
 
 <script src="../../shared/analytics-config.js?v=1"></script>
 <script src="../../shared/analytics.js?v=1"></script>
-<script src="stories.js?v=1"></script>
-<script src="scenes.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="stories.js?v=2"></script>
+<script src="scenes.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

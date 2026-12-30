@@ -8,7 +8,7 @@
 <link rel="icon" href="../../favicon.png">
 <meta name="theme-color" content="#fff8e8">
 <link rel="stylesheet" href="../../shared/retry-flow.css?v=1">
-<link rel="stylesheet" href="player.css?v=1">
+<link rel="stylesheet" href="player.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -19,7 +19,7 @@
 <main>
   <div id="stage" data-phase="idle">
     <div id="videoMount"></div>
-    <div id="loading" class="loading">Loading video… 影片載入中…</div>
+    <div id="loading" class="loading" role="status" hidden>Loading video… 影片載入中…</div>
 
     <div id="cue" hidden aria-live="polite">
       <div id="mic" class="mic" aria-hidden="true">
@@ -45,7 +45,7 @@
         <p class="big">Watch, then answer! <span lang="zh-Hant">看影片，回答問題！</span></p>
         <p>When the video asks a question, it pauses. Say the answer, and the video keeps going.<br><span lang="zh-Hant">影片問問題時會暫停，小朋友說出答案後，影片會繼續播放。</span></p>
         <button id="startBtn" class="start" type="button">▶ Start 開始</button>
-        <p id="startError" class="err" hidden></p>
+        <p id="startError" class="err" role="status" hidden></p>
         <p class="grownup">Grown-ups: while it waits, Space = the child answered, → = skip.</p>
       </div>
     </div>
@@ -59,16 +59,17 @@
     </div>
   </div>
 
+  <button id="skipQuestion" type="button" hidden>Parent · 跳過問題 Skip question →</button>
   <p id="pocNote" class="poc"></p>
   <p class="poc"><a id="altLink" href="?episode=test">Try the local mp4 test clip</a> · <a href="../../">Bookshelf</a></p>
 </main>
 
 <script src="../../shared/analytics-config.js?v=1"></script>
 <script src="../../shared/analytics.js?v=2"></script>
-<script src="../../shared/retry-flow.js?v=2"></script>
+<script src="../../shared/retry-flow.js?v=3"></script>
 <script src="episode-rachel.js?v=1"></script>
 <script src="episode-test.js?v=1"></script>
-<script src="player.js?v=1"></script>
+<script src="player.js?v=2"></script>
 <script>
   if (new URLSearchParams(location.search).get('episode') === 'test') {
     document.getElementById('altLink').href = './';

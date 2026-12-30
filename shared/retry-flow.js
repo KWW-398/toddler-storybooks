@@ -387,7 +387,7 @@
       }
     }
 
-    // Keep what was heard even when nothing scored, so a recognized miss still counts as an attempt.
+    // Keep the transcript for immediate retry feedback even if nothing scored.
     if (!bestTranscript && details.length) bestTranscript = details[0].transcript;
 
     return {
@@ -477,6 +477,31 @@
     } catch (_) {}
   }
 
+  // Progress is local and also works on pages without the analytics script.
+  // Never retain a transcript. Only practice turns carry a vocabulary label.
+  function recordTurn(result) {
+    if (typeof window === 'undefined') return;
+    try {
+      var storage = window.localStorage;
+      var off = storage.getItem('wordGarden.off');
+      if (off && off !== '0' && off !== 'false') return;
+      function append(key, row, cap) {
+        var rows;
+        try { rows = JSON.parse(storage.getItem(key)); } catch (_) {}
+        if (!Array.isArray(rows)) rows = [];
+        rows.push(row);
+        storage.setItem(key, JSON.stringify(rows.slice(-cap)));
+      }
+      var outcome = result.outcome, now = Date.now();
+      append('wordGarden.turns.v1', { outcome: outcome, tries: result.tries, t: now }, 200);
+      if (outcome !== 'matched' && outcome !== 'sound-attempt') return;
+      var word = String((result.choice && result.choice.label) || result.chosen || result.target).trim().slice(0, 100);
+      if (!word) return;
+      append('wordGarden.v1', { word: word, pass_try: result.tries, outcome: outcome, t: now }, 2000);
+      window.dispatchEvent(new window.Event('wordgardenchange'));
+    } catch (_) { /* Private browsing and full storage must not interrupt play. */ }
+  }
+
   function saveSettings(partial) {
     var before = loadSettings();
     var merged = Object.assign({}, before, partial || {});
@@ -517,10 +542,19 @@
     var peakRms = 0;
     var lastTick = 0;
     var heardLoud = 0;
+    var calibration = 0;
+    var lastLevel = 0;
+    var startFloor = 0;
+    var loudBurst = false;
+    var changes = 0;
+    var frames = 0;
+    var steadyMs = 0;
+    var anchor = 0;
+    var crossingAnchor = 0;
 
     var byteBuf = null;
     var TICK_MS = 40;
-    var END_SILENCE_MS = 450;
+    var END_SILENCE_MS = 240;
     var MAX_UTTERANCE_MS = 2600;
 
     function getVadConfig() {
@@ -581,6 +615,7 @@
         active = true;
         starting = false;
         noiseFloor = 0.008;
+        calibration = 0;
         resetUtterance();
         lastTick = Date.now();
         timer = setInterval(tick, TICK_MS);
@@ -598,6 +633,68 @@
       voicedMs = 0;
       silenceMs = 0;
       peakRms = 0;
+      changes = frames = steadyMs = 0;
+      loudBurst = false;
+    }
+
+    // Require a new rise, then a changing envelope and a release. A clipped
+    // syllable can be flat in the middle, so retain its attack and release.
+    function endBurst(cfg) {
+      var shortLoud = loudBurst && frames >= 2 && voicedMs <= 320 &&
+        peakRms >= Math.max(0.16, startFloor * 3);
+      var shaped = frames >= 3 && changes >= 2 &&
+        (voicedMs >= cfg.minSpeechMs || loudBurst);
+      var attempt = { durationMs: voicedMs, peakRms: peakRms, noiseFloor: noiseFloor, synthetic: false };
+      resetUtterance();
+      if ((shaped || shortLoud) && opts.onAttempt) opts.onAttempt(attempt);
+    }
+
+    function observe(rms, clipped, crossings, dt, cfg, threshold) {
+      // Calibrate on the first 240 ms of unmuted input. A clear rise after
+      // two quiet samples can start an early answer during calibration.
+      var rise = rms >= threshold && rms > lastLevel * 1.35;
+      var fresh = rise && calibration >= 2;
+      if (!speaking && calibration < 6 && !fresh) {
+        noiseFloor = Math.max(0.004, (noiseFloor * calibration + rms) / (calibration + 1));
+        calibration++;
+      } else if (!speaking && !fresh) {
+        // Track *both* directions, including loud continuous input. No
+        // ceiling here: a saturated fan must not re-arm on each retry.
+        var weight = rms < noiseFloor ? 0.24 : 0.09;
+        noiseFloor = Math.max(0.004, noiseFloor + weight * (rms - noiseFloor));
+      } else if (fresh || rms >= Math.max(cfg.minRms * 0.75, startFloor * 1.5)) {
+        if (!speaking) {
+          speaking = true;
+          calibration = 6;
+          startFloor = noiseFloor;
+          anchor = rms;
+          crossingAnchor = crossings;
+        } else if (silenceMs || Math.abs(rms - anchor) > anchor * 0.24 ||
+                   (loudBurst && Math.abs(crossings - crossingAnchor) > Math.max(2, crossingAnchor * 0.25))) {
+          // Clipping can flatten a shout's envelope. A substantial change
+          // in crossing rate can still reveal its changing pitch.
+          changes++;
+          steadyMs = 0;
+          anchor = rms;
+          crossingAnchor = crossings;
+        }
+        frames++;
+        steadyMs += dt;
+        voicedMs += dt;
+        silenceMs = 0;
+        peakRms = Math.max(peakRms, rms);
+        if (rms >= 0.16 || clipped >= 8) loudBurst = true;
+        // A plateau is a new ambient level, even if it began abruptly.
+        // A time limit alone must never synthesize another attempt.
+        if (steadyMs >= 480 || voicedMs >= MAX_UTTERANCE_MS) {
+          noiseFloor = Math.max(0.004, rms);
+          resetUtterance();
+        }
+      } else {
+        silenceMs += dt;
+        if (silenceMs >= END_SILENCE_MS) endBurst(cfg);
+      }
+      lastLevel = rms;
     }
 
     function setMuted(isMuted, tailGuardMs) {
@@ -611,10 +708,11 @@
     function tick() {
       if (!active || !analyser || !buf) return;
       var now = Date.now();
-      var dt = Math.min(120, Math.max(10, now - lastTick));
+      if (now - lastTick > 240) { resetUtterance(); calibration = 0; }
+      var dt = Math.min(80, Math.max(10, now - lastTick));
       lastTick = now;
 
-      var clipped = 0;
+      var clipped = 0, crossings = 0;
       var sum = 0;
       var mean = 0;
       if (analyser.getFloatTimeDomainData) {
@@ -630,11 +728,11 @@
         mean += buf[j];
         if (Math.abs(buf[j]) >= 0.98) clipped++;
       }
-      mean = opts.tolerateShouting ? mean / buf.length : 0;
-      // A shouting child can clip a microphone. Clipped or saturated audio is still a voice:
-      // there is deliberately no upper loudness limit.
+      mean /= buf.length;
+      // Remove DC offset without imposing an upper loudness limit.
       for (var i = 0; i < buf.length; i++) {
         var sample = buf[i] - mean;
+        if (i && (sample > 0) !== (buf[i - 1] > mean)) crossings++;
         sum += sample * sample;
       }
       var rms = Math.sqrt(sum / buf.length);
@@ -660,40 +758,7 @@
         threshold = Math.max(cfg.minRms * 0.7, noiseFloor * cfg.multiplier);
       }
       if (opts.tolerateShouting && (rms >= 0.45 || clipped > buf.length * 0.05)) heardLoud = now;
-      var above = rms >= threshold || (opts.tolerateShouting && clipped >= 8);
-      if (above) {
-        if (!speaking) {
-          speaking = true;
-          voicedMs = 0;
-          peakRms = rms;
-        }
-        voicedMs += dt;
-        silenceMs = 0;
-        if (rms > peakRms) peakRms = rms;
-      } else {
-        // Adapt ambient noise floor slowly when quiet
-        noiseFloor = Math.max(0.004, Math.min(0.08, noiseFloor * 0.96 + rms * 0.04));
-        if (speaking) {
-          silenceMs += dt;
-          if (silenceMs >= END_SILENCE_MS) {
-            var dur = voicedMs;
-            var peak = peakRms;
-            resetUtterance();
-            if (dur >= cfg.minSpeechMs && opts.onAttempt) {
-              opts.onAttempt({ durationMs: dur, peakRms: peak, noiseFloor: noiseFloor, synthetic: false });
-            }
-          }
-        }
-      }
-
-      if (speaking && voicedMs >= MAX_UTTERANCE_MS) {
-        var maxDur = voicedMs;
-        var maxPeak = peakRms;
-        resetUtterance();
-        if (opts.onAttempt) {
-          opts.onAttempt({ durationMs: maxDur, peakRms: maxPeak, noiseFloor: noiseFloor, synthetic: false });
-        }
-      }
+      observe(rms, clipped, crossings, dt, cfg, threshold);
 
       if (opts.onLevel) {
         opts.onLevel({ rms: rms, noiseFloor: noiseFloor, threshold: threshold, speaking: speaking, gated: false, clipped: clipped > 0 });
@@ -861,6 +926,14 @@
     var cancelled = false;
     var settled = false;
     var parentApproved = false;
+    var ending = false;
+    var fatalAsr = false;
+    var restartTimer = null;
+    var deadlineTimer = null;
+    var permissionTimer = null;
+    var helpTimer = null;
+    var helpButton = null;
+    var micError = '';
     var tryNumber = 1;
     var listening = false;
     var speakingAppAudio = false;
@@ -911,7 +984,29 @@
       clearTimeout(vadGraceTimer); vadGraceTimer = null;
     }
 
+    function clearPermission() {
+      clearTimeout(permissionTimer);
+      clearTimeout(helpTimer);
+      if (helpButton) {
+        helpButton.onclick = null;
+        helpButton.hidden = true;
+        if (helpButton.remove) helpButton.remove();
+        helpButton = null;
+      }
+    }
+
+    function offerSkip() {
+      if (params.hasSkipButton || ending || settled || typeof document === 'undefined' || !document.body) return;
+      helpButton = document.createElement('button');
+      helpButton.type = 'button';
+      helpButton.textContent = 'Skip this turn · 家長跳過這一題';
+      helpButton.style.cssText = 'position:fixed;right:12px;bottom:max(16px,env(safe-area-inset-bottom));z-index:2147483647;min-height:44px;padding:8px 14px;border:1px solid #345;border-radius:14px;background:white;color:#234;font:16px system-ui';
+      helpButton.onclick = controller.skip;
+      document.body.appendChild(helpButton);
+    }
+
     function stopRecognition() {
+      clearTimeout(restartTimer);
       var r = rec;
       rec = null;
       if (r) {
@@ -920,11 +1015,17 @@
       }
     }
 
-    function cleanup() {
+    function stopInputs() {
       clearTimers();
+      clearPermission();
+      clearTimeout(deadlineTimer);
       listening = false;
       stopRecognition();
       if (vad) { vad.stop(); vad = null; }
+    }
+
+    function cleanup() {
+      stopInputs();
       if (useTts && typeof window !== 'undefined' && window.speechSynthesis && (!params.storyMode || speakingAppAudio || !params.preserveOtherSpeech)) {
         try { window.speechSynthesis.cancel(); } catch (_) {}
       }
@@ -935,13 +1036,20 @@
       if (settled) return;
       settled = true;
       cleanup();
-      if (typeof params.onResult === 'function') params.onResult(result);
-      if (resolvePromise) resolvePromise(result);
+      result.outcome = { match: 'matched', 'voice-attempt-pass': 'sound-attempt',
+        'parent-approved': 'parent', 'final-model': 'modeled', skipped: 'skipped' }[result.reason];
+      // The story reader resolves choiceIndex to the actual label in onResult.
+      try {
+        if (typeof params.onResult === 'function') params.onResult(result);
+      } finally {
+        recordTurn(result);
+        resolvePromise(result);
+      }
     }
 
     var speakGen = 0;
     async function speak(text, opts) {
-      if (cancelled) return;
+      if (cancelled || settled) return;
       var custom = typeof params.feedback === 'function' ? params.feedback : null;
       if (!useTts && !custom) return;
       var gen = ++speakGen;
@@ -951,7 +1059,7 @@
       if (vad) vad.setMuted(true);
       if (custom) {
         var played = await custom(lastPhase, text);
-        if (played === false && !cancelled && useTts) await speakText(text, currentSettings(), opts);
+        if (played === false && gen === speakGen && !cancelled && !settled && useTts) await speakText(text, currentSettings(), opts);
       } else {
         await speakText(text, currentSettings(), opts);
       }
@@ -969,9 +1077,22 @@
       if (disabledLangs[l]) l = langs[0] && !disabledLangs[langs[0]] ? langs[0] : 'en-US';
       return l;
     }
+    function recognitionError(er) {
+      emitDebug({ type: 'asr-error', error: er });
+      if (er === 'not-allowed' || er === 'service-not-allowed' || er === 'audio-capture' || er === 'language-not-supported') {
+        fatalAsr = true;
+        clearTimeout(langTimer);
+        clearTimeout(restartTimer);
+      }
+      var hasVad = !!(vad && vad.isActive());
+      if (typeof params.onRecognitionError === 'function') params.onRecognitionError(er, { vadActive: hasVad });
+      // Speech recognition may be blocked separately from the raw mic.
+      if (fatalAsr && !hasVad) completeTurn();
+    }
+
     function startRecognitionForTurn() {
       stopRecognition();
-      if (!useMic || !SR || cancelled || !listening) return;
+      if (fatalAsr || !useMic || !SR || cancelled || !listening) return;
       try {
         rec = new SR();
         rec.lang = currentLang();
@@ -979,7 +1100,7 @@
         rec.interimResults = true;
         rec.maxAlternatives = 5;
         rec.onresult = function (ev) {
-          if (!listening || speakingAppAudio || cancelled) return;
+          if (rec !== mine || fatalAsr || !listening || speakingAppAudio || cancelled) return;
           var results = ev.results;
           var from = typeof ev.resultIndex === 'number' ? ev.resultIndex : 0;
           for (var i = from; i < results.length; i++) {
@@ -996,26 +1117,22 @@
           }
         };
         var mine = rec;
-        var fatalAsr = false;
         rec.onerror = function (ev) {
+          if (rec !== mine || fatalAsr) return;
           var er = ev && ev.error;
-          emitDebug({ type: 'asr-error', error: er });
           if (er === 'language-not-supported' && params.langs && mine.lang !== 'en-US') {
             disabledLangs[mine.lang] = true;
             langIndex = 0;
             return;
           }
-          if (typeof params.onRecognitionError === 'function') {
-            if (er === 'not-allowed' || er === 'service-not-allowed' || er === 'audio-capture' || er === 'language-not-supported') fatalAsr = true;
-            params.onRecognitionError(er, { vadActive: !!(vad && vad.isActive()) });
-          }
+          recognitionError(er);
         };
         rec.onend = function () {
           // If we're still listening on this try, gently restart ASR
           if (fatalAsr) { if (rec === mine) rec = null; return; }
           if (listening && !speakingAppAudio && !cancelled && !settled) {
-            setTimeout(function () {
-              if (params.storyMode && rec !== mine) return;
+            restartTimer = setTimeout(function () {
+              if (fatalAsr || rec !== mine) return;
               if (listening && !speakingAppAudio && !cancelled && !settled) {
                 startRecognitionForTurn();
               }
@@ -1024,15 +1141,15 @@
         };
         rec.start();
       } catch (err) {
+        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) recognitionError('not-allowed');
         emitDebug({ type: 'asr-start-failed', error: String(err) });
       }
     }
 
     async function handleMatch(score, transcript, via, reason) {
-      if (settled || cancelled) return;
-      clearTimers();
-      listening = false;
-      stopRecognition();
+      if (ending || settled || cancelled) return;
+      ending = true;
+      stopInputs();
 
       var said = chosenTarget || target;
       var praise = reason === 'voice-attempt-pass'
@@ -1046,7 +1163,7 @@
         via: via,
         message: praise
       });
-      trackAttempt(true, score);
+      if (reason !== 'parent-approved') trackAttempt(true, score);
       emitDebug({ type: 'pass', tryNumber: tryNumber, reason: reason, score: score, transcript: transcript, via: via });
 
       await speak(praise, { rate: Math.min(1.0, currentSettings().ttsRate + 0.08) });
@@ -1065,43 +1182,35 @@
       });
     }
 
+    // One terminal path for silence, an unanswered permission prompt and
+    // externally bounded turns (songs). A real earlier effort still counts.
+    async function completeTurn() {
+      if (settled || ending || cancelled) return;
+      if (vadTriggeredAny) {
+        return handleMatch(bestOverall.score, bestOverall.transcript || '(voice attempt)', 'vad', 'voice-attempt-pass');
+      }
+      ending = true;
+      stopInputs();
+      var finalMsg = "It's " + target + '! ' + modelText + " Nice listening, let's keep going!";
+      emitState('final-model', { reason: 'final-model', message: finalMsg });
+      trackAttempt(false, currentTryBest.score);
+      emitDebug({ type: 'final-model', tryNumber: tryNumber });
+      await speak(finalMsg);
+      finish({
+        passed: true, reason: 'final-model', tries: tryNumber,
+        bestScore: bestOverall.score, bestTranscript: bestOverall.transcript,
+        matchedVia: bestOverall.via, target: target, vadTriggered: vadTriggeredAny
+      });
+    }
+
     async function handleMissAndEscalate(wasVoiceAttempt) {
-      if (settled || cancelled || parentApproved) return;
+      if (settled || cancelled || ending || parentApproved) return;
       clearTimers();
       listening = false;
       stopRecognition();
 
       var s = currentSettings();
-
-      // If this was the final try:
-      if (tryNumber >= s.maxTries) {
-        if (wasVoiceAttempt) {
-          // Final try + real voice attempt ALWAYS passes!
-          await handleMatch(currentTryBest.score, currentTryBest.transcript, currentTryBest.via || 'vad', 'voice-attempt-pass');
-          return;
-        }
-        // Final try + silence: warm final model-and-continue so the child NEVER gets stuck
-        var finalMsg = "It's " + target + '! ' + modelText + " Nice listening, let's keep going!";
-        emitState('final-model', {
-          reason: 'final-model',
-          message: finalMsg
-        });
-        trackAttempt(false, currentTryBest.score);
-        emitDebug({ type: 'final-model', tryNumber: tryNumber });
-        await speak(finalMsg);
-        if (parentApproved || cancelled || settled) return;
-        finish({
-          passed: true,
-          reason: 'final-model',
-          tries: tryNumber,
-          bestScore: bestOverall.score,
-          bestTranscript: bestOverall.transcript,
-          matchedVia: bestOverall.via,
-          target: target,
-          vadTriggered: vadTriggeredAny
-        });
-        return;
-      }
+      if (tryNumber >= s.maxTries) return completeTurn();
 
       // Miss on Try 1 .. N-1: warm praise + slow syllable model + invite next try
       var feedback = wasVoiceAttempt
@@ -1124,7 +1233,7 @@
       });
 
       await speak(feedback);
-      if (cancelled || settled || parentApproved) return;
+      if (cancelled || settled || ending || parentApproved) return;
 
       tryNumber += 1;
       beginListeningTurn();
@@ -1192,9 +1301,17 @@
         return;
       }
 
-      // On the final try (threshold === 0), any recognized speech counts as a real attempt and passes!
+      // A zero threshold is for effort, not a text wildcard. Keep normal
+      // word matches immediate. An unrelated transcript cannot turn steady
+      // background audio into an attempt. Only a detector event qualifies.
       if (threshold === 0 && scored.bestTranscript) {
-        handleMatch(scored.score, scored.bestTranscript, scored.matchedVia || 'final-try', 'voice-attempt-pass');
+        var matchFloor = getThresholdForTry(Math.max(1, tryNumber - 1), Object.assign({}, s, { maxTries: Math.max(2, s.maxTries) }));
+        // Story choices return a final index at threshold zero. Respect
+        // their own vetoes and final-only mode before counting a word match.
+        var eligible = !params.evaluate || (isFinal && evl && !evl.reject && evl.finalChoice != null);
+        if (eligible && scored.score >= matchFloor) {
+          handleMatch(scored.score, scored.bestTranscript, params.evaluate ? 'story-word' : scored.matchedVia, 'match');
+        }
         return;
       }
 
@@ -1212,6 +1329,7 @@
     async function handleVadAttempt(info) {
       if (!listening || speakingAppAudio || cancelled || settled || parentApproved) return;
       vadTriggeredAny = true;
+      var attemptTry = tryNumber;
       var s = currentSettings();
       var threshold = getThresholdForTry(tryNumber, s);
 
@@ -1229,6 +1347,7 @@
         try {
           if (enrollmentProvider.hasTemplates(params.childId, target)) {
             var enrollRes = await enrollmentProvider.scoreAudioFeatures(params.childId, target, info);
+            if (!listening || tryNumber !== attemptTry || settled || ending) return;
             if (enrollRes && typeof enrollRes.score === 'number' && enrollRes.score >= threshold && threshold > 0) {
               handleMatch(enrollRes.score, '[voice-template]', 'enrollment', 'match');
               return;
@@ -1239,6 +1358,7 @@
         }
       }
 
+      if (!listening || tryNumber !== attemptTry || settled || ending) return;
       // On final try (threshold === 0), any real voice attempt passes immediately!
       if (threshold === 0) {
         handleMatch(currentTryBest.score, currentTryBest.transcript || '(voice attempt)', 'vad', 'voice-attempt-pass');
@@ -1256,7 +1376,7 @@
     }
 
     function beginListeningTurn() {
-      if (cancelled || settled || parentApproved) return;
+      if (cancelled || settled || ending || parentApproved) return;
       clearTimers();
       currentTryBest = { score: 0, transcript: '', via: 'none' };
       listening = true;
@@ -1272,9 +1392,10 @@
 
       startRecognitionForTurn();
 
-      if (params.langs && params.langs.length > 1 && useMic) {
+      if (ending || settled) return;
+      if (!fatalAsr && params.langs && params.langs.length > 1 && useMic) {
         var switchLang = function () {
-          if (!listening || cancelled || settled || speakingAppAudio) return;
+          if (fatalAsr || !listening || cancelled || settled || speakingAppAudio) return;
           if (!((vad && vad.isSpeaking()) || vadGraceTimer)) {
             langIndex++;
             startRecognitionForTurn();
@@ -1288,7 +1409,7 @@
       var extended = 0;
       var onSilence = function () {
         if (listening && !settled && !cancelled) {
-          if (params.storyMode && extended < 4000 && ((vad && vad.isSpeaking()) || vadGraceTimer)) {
+          if (extended < (params.storyMode ? 4000 : 1200) && ((vad && vad.isSpeaking()) || vadGraceTimer)) {
             extended += 400;
             silenceTimer = setTimeout(onSilence, 400);
             return;
@@ -1313,6 +1434,7 @@
         resolvePromise({
           passed: false,
           reason: 'cancelled',
+          outcome: 'skipped',
           tries: tryNumber,
           bestScore: bestOverall.score,
           bestTranscript: bestOverall.transcript,
@@ -1335,8 +1457,7 @@
         });
       },
       approve: function () {
-        if (settled || parentApproved) return;
-        if (params.storyMode && lastPhase === 'success') return;
+        if (settled || ending || parentApproved) return;
         parentApproved = true;
         clearTimers();
         handleMatch(1, bestOverall.transcript, 'parent', 'parent-approved');
@@ -1366,6 +1487,7 @@
     // Kick off session: init VAD (if useMic), speak initial prompt, then start Try 1
     (async function run() {
       emitState('prompting', { message: promptText });
+      if (params.turnTimeoutMs > 0) deadlineTimer = setTimeout(completeTurn, params.turnTimeoutMs);
       if (useMic) {
         vad = createVadMonitor({
           getSettings: currentSettings,
@@ -1376,14 +1498,28 @@
           },
           onAttempt: handleVadAttempt,
           onError: function (err) {
+            micError = err && err.name;
             emitDebug({ type: 'vad-error', error: String(err) });
           }
         });
+        helpTimer = setTimeout(offerSkip, 800);
+        permissionTimer = setTimeout(function () {
+          if (settled || ending) return;
+          emitDebug({ type: 'vad-timeout' });
+          if (typeof params.onVadInit === 'function') params.onVadInit(false, 'timeout');
+          completeTurn(); // stop() will also dispose any late permission grant
+        }, params.micTimeoutMs || 6000);
         var vadOk = await vad.start();
+        clearPermission();
+        if (ending || cancelled || settled) return;
         emitDebug({ type: 'vad-init', ok: vadOk });
-        if (!cancelled && !settled && typeof params.onVadInit === 'function') params.onVadInit(vadOk);
+        if (typeof params.onVadInit === 'function') params.onVadInit(vadOk, micError);
+        if (!vadOk && (micError === 'NotAllowedError' || micError === 'PermissionDeniedError' || micError === 'SecurityError')) {
+          recognitionError('not-allowed');
+          return;
+        }
       }
-      if (cancelled || settled || parentApproved) return;
+      if (cancelled || settled || ending || parentApproved) return;
       if (!params.skipPrompt) await speak(promptText);
       else if (useMic) await new Promise(function (r) { setTimeout(r, 200); });
       if (cancelled || settled) return;

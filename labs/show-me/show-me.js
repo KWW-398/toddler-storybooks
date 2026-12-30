@@ -29,7 +29,7 @@ const ROUNDS = {
 const COLOR_KEYS = ['red', 'blue', 'yellow', 'green'];
 
 const S = {
-  phase: 'idle',        // idle | starting | asking | looking | hint | celebrate | sayback | done | error
+  phase: 'idle',        // idle | starting | asking | looking | hint | celebrate | sayback | paused | done
   mode: 'colors',
   rounds: [],
   index: -1,
@@ -58,37 +58,72 @@ function logEvent(msg) {
 
 // ---------------- audio ----------------
 const audioCache = {};
-let currentAudio = null;
+let finishClip = null;
+function stopClip() { if (finishClip) finishClip(); }
 function playClip(name) {
+  stopClip();
   return new Promise((resolve) => {
+    let audio, timer;
+    const finish = () => {
+      if (finishClip !== finish) return;
+      finishClip = null;
+      clearTimeout(timer);
+      if (audio) {
+        audio.onended = audio.onerror = null;
+        audio.pause();
+      }
+      resolve();
+    };
+    finishClip = finish;
     try {
-      if (currentAudio) { currentAudio.pause(); currentAudio = null; }
-      const a = audioCache[name] || (audioCache[name] = new Audio('audio/' + name + '.mp3'));
-      currentAudio = a;
-      a.currentTime = 0;
-      let done = false;
-      const finish = () => { if (!done) { done = true; resolve(); } };
-      a.onended = finish;
-      a.onerror = finish;
-      const p = a.play();
+      audio = audioCache[name] || (audioCache[name] = new Audio('audio/' + name + '.mp3'));
+      audio.currentTime = 0;
+      audio.onended = audio.onerror = finish;
+      timer = setTimeout(finish, 15000);
+      const p = audio.play();
       if (p && p.catch) p.catch(finish);
-      setTimeout(finish, 15000);
-    } catch (e) { resolve(); }
+    } catch (e) { finish(); }
   });
 }
-function stopClip() { if (currentAudio) { currentAudio.pause(); currentAudio = null; } }
 
 // ---------------- camera ----------------
-async function openCamera() {
+// Camera permission and play() can settle long after a flip, hide, or finish.
+let cameraRequest = 0, frameId = null, lastVideoTime = null;
+function stopCamera() {
+  cameraRequest++;
+  if (frameId !== null) cancelAnimationFrame(frameId);
+  frameId = lastVideoTime = null;
   if (S.stream) S.stream.getTracks().forEach((t) => t.stop());
+  S.stream = null;
+  $('cam').pause();
+  $('cam').srcObject = null;
+  resetHold();
+  drawOverlay(null);
+}
+
+async function openCamera() {
+  stopCamera();
+  const request = cameraRequest;
   const constraints = { audio: false, video: { facingMode: S.facing, width: { ideal: 640 }, height: { ideal: 480 } } };
-  S.stream = await navigator.mediaDevices.getUserMedia(constraints);
-  const v = $('cam');
-  v.srcObject = S.stream;
-  v.muted = true;
-  await v.play().catch(() => {});
-  $('stage').classList.toggle('mirror', S.facing === 'user');
-  if (!v.videoWidth) await new Promise((r) => { v.onloadedmetadata = r; setTimeout(r, 3000); });
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    if (request !== cameraRequest || document.hidden) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    const v = $('cam');
+    S.stream = v.srcObject = stream;
+    v.muted = true;
+    await v.play();
+    if (request !== cameraRequest) return false;
+    $('stage').classList.toggle('mirror', S.facing === 'user');
+    frameId = requestAnimationFrame(loop);
+    return true;
+  } catch (e) {
+    if (request !== cameraRequest) return false;
+    stopCamera();
+    throw e;
+  }
 }
 
 // ---------------- color detection ----------------
@@ -154,24 +189,45 @@ function colorDecision(frac, target) {
 }
 
 // ---------------- object detection ----------------
-async function loadDetector() {
-  if (S.detectorState === 'ready' || S.detectorState === 'loading') return;
+let detectorLoad = null, detectorGeneration = 0;
+function loadDetector() {
+  if (!detectorLoad || S.detectorState === 'failed') detectorLoad = createDetector(++detectorGeneration);
+  return detectorLoad;
+}
+
+function releaseDetector() {
+  detectorGeneration++;
+  detectorLoad = null;
+  S.detectorState = 'none';
+  S.detector?.close?.();
+  S.detector = null;
+}
+
+async function createDetector(generation) {
   S.detectorState = 'loading';
+  S.detectorError = '';
   try {
     const vision = await import(MP_BASE + '/vision_bundle.mjs');
+    if (generation !== detectorGeneration) return;
     const fileset = await vision.FilesetResolver.forVisionTasks(MP_BASE + '/wasm');
+    if (generation !== detectorGeneration) return;
     const opts = (delegate) => ({
       baseOptions: { modelAssetPath: MODEL_URL, delegate },
       runningMode: 'VIDEO', scoreThreshold: 0.3, maxResults: 8,
     });
+    let detector;
     try {
-      S.detector = await vision.ObjectDetector.createFromOptions(fileset, opts('GPU'));
+      detector = await vision.ObjectDetector.createFromOptions(fileset, opts('GPU'));
     } catch (e) {
-      S.detector = await vision.ObjectDetector.createFromOptions(fileset, opts('CPU'));
+      if (generation !== detectorGeneration) return;
+      detector = await vision.ObjectDetector.createFromOptions(fileset, opts('CPU'));
     }
+    if (generation !== detectorGeneration) { detector.close?.(); return; }
+    S.detector = detector;
     S.detectorState = 'ready';
     logEvent('detector ready');
   } catch (e) {
+    if (generation !== detectorGeneration) return;
     S.detectorState = 'failed';
     S.detectorError = String(e && e.message || e);
     logEvent('detector failed ' + S.detectorError);
@@ -193,7 +249,13 @@ function detectObjects() {
       return { label: c ? c.categoryName : '', score: c ? c.score : 0,
         x: b.originX / v.videoWidth, y: b.originY / v.videoHeight, w: b.width / v.videoWidth, h: b.height / v.videoHeight };
     });
-  } catch (e) { return []; }
+  } catch (e) {
+    S.detectorError = String(e && e.message || e);
+    S.detectorState = 'failed';
+    S.detector.close?.();
+    S.detector = null;
+    return [];
+  }
 }
 
 // Is the object held up in the guide? Its center must be inside the guide (with a small margin).
@@ -239,7 +301,9 @@ function showPrompt(round) {
   p.classList.add('asking');
 }
 
+let confettiTimer;
 function confetti(color) {
+  clearTimeout(confettiTimer);
   const c = $('confetti');
   c.innerHTML = '';
   const colors = [color, '#ffd166', '#6ccf7a', '#ff6f61', '#5aa9ff', '#ffffff'];
@@ -250,7 +314,7 @@ function confetti(color) {
     el.style.animationDelay = Math.random() * 0.4 + 's';
     c.appendChild(el);
   }
-  setTimeout(() => { c.innerHTML = ''; }, 2600);
+  confettiTimer = setTimeout(() => { c.innerHTML = ''; }, 2600);
 }
 
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -269,61 +333,129 @@ function buildRounds(mode) {
 }
 
 // ---------------- game flow ----------------
-let roundToken = 0;
+let roundToken = 0, sayCtrl = null, cancelWait = null;
 
-async function startGame() {
+function resetHold() {
+  S.holdStart = S.lastSeen = 0;
+  setRing(0);
+  $('guide').classList.remove('seen');
+}
+
+// A parent can advance even during the detector download or a celebration.
+function waitUpTo(ms, task) {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      if (cancelWait === finish) cancelWait = null;
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    cancelWait = finish;
+    if (task) task.then(finish, finish);
+  });
+}
+
+function stopSession() {
+  roundToken++;
+  if (cancelWait) cancelWait();
+  stopClip();
+  if (sayCtrl) { sayCtrl.cancel(); sayCtrl = null; }
+  stopCamera();
+  clearTimeout(confettiTimer);
+  $('confetti').innerHTML = '';
+  $('flipBtn').hidden = $('parentHelp').hidden = $('celebrate').hidden = true;
+  $('stage').classList.remove('hinting');
+  setStatus(null);
+}
+
+function pauseGame(message) {
+  if (S.phase === 'idle' || S.phase === 'paused') return;
+  const done = S.phase === 'done';
+  stopSession();
+  if (done) return;
+  S.phase = 'paused';
+  $('pauseNote').textContent = message || 'Camera off. · 相機已關閉。';
+  $('startPanel').hidden = true;
+  $('pausePanel').hidden = false;
+  $('resumeBtn').disabled = false;
+  setMessage('');
+}
+
+async function startGame(resume = false) {
+  if (document.hidden || !['idle', 'paused', 'done'].includes(S.phase)) return;
+  stopSession();
+  const token = roundToken;
+  if (!resume) {
+    $('fallbackNote').hidden = true;
+    S.sayBack = $('sayBack').checked;
+    try { localStorage.setItem('tsb_show_me_prefs', JSON.stringify({ mode: S.mode, sayBack: S.sayBack })); } catch (e) {}
+    S.rounds = buildRounds(S.mode);
+    S.found = S.rounds.map(() => false);
+    S.index = -1;
+  }
   $('startNote').textContent = '';
-  S.sayBack = $('sayBack').checked;
-  try { localStorage.setItem('tsb_show_me_prefs', JSON.stringify({ mode: S.mode, sayBack: S.sayBack })); } catch (e) {}
+  $('startPanel').hidden = resume;
+  $('donePanel').hidden = true;
   S.phase = 'starting';
-  $('startBtn').disabled = true;
+  $('startBtn').disabled = $('resumeBtn').disabled = true;
   try {
-    await openCamera();
+    if (!await openCamera() || token !== roundToken) return;
   } catch (e) {
-    $('startBtn').disabled = false;
+    if (token !== roundToken) return;
+    const message = 'Could not open the camera. Please allow camera access. · 無法開啟攝影機，請允許使用相機。';
+    if (resume) return pauseGame(message);
     S.phase = 'idle';
-    $('startNote').textContent = 'Could not open the camera (' + (e && e.name || e) + '). Please allow camera access. · 無法開啟攝影機，請允許使用相機。';
+    $('startBtn').disabled = false;
+    $('startNote').textContent = message;
     return;
   }
-  $('startBtn').disabled = false;
-  $('startPanel').hidden = true;
-  $('donePanel').hidden = true;
-  $('flipBtn').hidden = false;
-  if (S.mode !== 'colors') loadDetector();
-  S.rounds = buildRounds(S.mode);
-  S.found = S.rounds.map(() => false);
-  S.index = -1;
-  logEvent('start ' + S.mode);
-  await playClip('welcome');
+  $('startPanel').hidden = $('pausePanel').hidden = true;
+  $('flipBtn').hidden = $('flipBtn').disabled = false;
+  if (S.rounds.some((r, i) => i >= S.index && !S.found[i] && r.kind === 'object')) loadDetector();
+  logEvent((resume ? 'resume ' : 'start ') + S.mode);
+  if (!resume) await playClip('welcome');
+  if (token !== roundToken) return;
+  // Keep completed rounds, repeat an unfinished prompt, never reopen a mic on visibility alone.
+  if (resume && S.index >= 0 && !S.found[S.index]) S.index--;
+  nextRound();
+}
+
+function colorsOnly() {
+  $('fallbackNote').hidden = false;
+  if (S.detectorState === 'loading') releaseDetector();
+  // Mixed mode already played the colors. Never erase those results or repeat them.
+  const colors = S.rounds.some((r) => r.kind === 'color') ? [] : buildRounds('colors');
+  S.rounds.splice(S.index, S.rounds.length, ...colors);
+  S.found.splice(S.index, S.found.length, ...colors.map(() => false));
+  S.index--;
   nextRound();
 }
 
 async function nextRound() {
-  roundToken++;
-  const token = roundToken;
+  const token = ++roundToken;
   S.index++;
   if (S.index >= S.rounds.length) return finishGame();
   const round = S.rounds[S.index];
   S.phase = 'asking';
-  S.holdStart = 0; S.lastSeen = 0; S.hinted = false; S.lastOtherColor = null;
-  setRing(0);
-  $('guide').classList.remove('seen');
+  resetHold();
+  S.hinted = false; S.lastOtherColor = null;
   $('stage').classList.remove('hinting');
   $('celebrate').hidden = true;
+  $('parentHelp').textContent = 'Parent · 找到了 Found it ✓';
+  $('parentHelp').hidden = false;
   showPrompt(round);
   renderDots();
   setStatus(null);
   setMessage('Look and find it! · 找找看！');
   if (round.kind === 'object' && S.detectorState !== 'ready') {
-    if (S.detectorState === 'none') loadDetector();
     setMessage('Getting the toy finder ready… · 準備中…');
-    const t0 = performance.now();
-    while (S.detectorState === 'loading' && performance.now() - t0 < 40000) await new Promise((r) => setTimeout(r, 200));
-    if (token !== roundToken) return;
-    if (S.detectorState !== 'ready') setMessage('Toy finder could not load. A grown-up can press Space. · 無法載入，請大人按空白鍵');
+    await waitUpTo(12000, detectorLoad);
+    if (token !== roundToken || S.phase !== 'asking') return;
+    if (S.detectorState !== 'ready') return colorsOnly();
+    setMessage('Look and find it! · 找找看！');
   }
   await playClip('ask_' + round.key);
-  if (token !== roundToken) return;
+  if (token !== roundToken || S.phase !== 'asking') return;
   S.phase = 'looking';
   S.lookStart = performance.now();
   logEvent('looking ' + round.key);
@@ -331,9 +463,11 @@ async function nextRound() {
 
 async function succeed(reason) {
   if (!['looking', 'hint', 'asking'].includes(S.phase)) return;
-  const token = roundToken;
+  const token = ++roundToken;
   const round = S.rounds[S.index];
   S.phase = 'celebrate';
+  $('parentHelp').hidden = true;
+  if (cancelWait) cancelWait();
   stopClip();
   S.found[S.index] = reason !== 'skipped';
   logEvent('success ' + round.key + ' ' + reason);
@@ -352,11 +486,14 @@ async function succeed(reason) {
     if (token !== roundToken) return;
     if (S.sayBack && window.RetryFlow) {
       S.phase = 'sayback';
+      $('parentHelp').textContent = 'Parent · 跳過跟讀 Skip speaking →';
+      $('parentHelp').hidden = false;
       $('celebrate').hidden = true;
       setMessage('Can you say "' + round.say + '"? · 跟著說「' + round.say + '」');
       setStatus('🎤 Your turn! Say "' + round.say + '"');
       try {
         sayCtrl = RetryFlow.ask({
+          hasSkipButton: true,
           target: round.say,
           synonyms: round.syn || [],
           modelText: round.say + '! ... ' + round.say + '!',
@@ -364,11 +501,11 @@ async function succeed(reason) {
         });
         await sayCtrl.promise;
       } catch (e) { logEvent('retryflow error ' + e); }
+      if (token !== roundToken) return;
       sayCtrl = null;
       setStatus(null);
-      if (token !== roundToken) return;
     } else {
-      await new Promise((r) => setTimeout(r, 900));
+      await waitUpTo(900);
     }
   } else {
     setMessage('Next one!');
@@ -377,7 +514,6 @@ async function succeed(reason) {
   $('celebrate').hidden = true;
   nextRound();
 }
-let sayCtrl = null;
 
 async function giveHint() {
   const token = roundToken;
@@ -394,12 +530,12 @@ async function giveHint() {
 
 async function finishGame() {
   S.phase = 'done';
-  roundToken++;
+  stopSession();
   showPrompt(null);
   renderDots();
   setStatus(null);
   const n = S.found.filter(Boolean).length;
-  $('doneStars').textContent = '⭐'.repeat(Math.max(1, n));
+  $('doneStars').textContent = '⭐'.repeat(n);
   $('donePanel').hidden = false;
   setMessage('All done! · 完成了！');
   confetti('#ffd166');
@@ -411,11 +547,16 @@ async function finishGame() {
 let lastLoop = 0;
 let otherSpokenAt = 0;
 function loop(now) {
-  requestAnimationFrame(loop);
+  if (!S.stream || document.hidden) return;
+  frameId = requestAnimationFrame(loop);
   if (now - lastLoop < 90) return;
   lastLoop = now;
   const active = S.phase === 'looking' || S.phase === 'hint';
-  if (!active) { drawOverlay(null); return; }
+  if (!active) { if (debugOn) { drawOverlay(null); updateDebug(); } return; }
+  if (S.holdStart && now - S.lastSeen > GRACE_MS) resetHold();
+  const video = $('cam');
+  if (video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  if (Number.isFinite(video.currentTime)) lastVideoTime = video.currentTime;
   const round = S.rounds[S.index];
   let match = false, other = null, objs = null;
   if (round.kind === 'color') {
@@ -425,6 +566,7 @@ function loop(now) {
     match = d.match; other = d.other;
   } else {
     objs = detectObjects();
+    if (S.detectorState === 'failed') return colorsOnly();
     S.lastObjects = objs;
     match = objectDecision(objs, round).match;
   }
@@ -438,8 +580,6 @@ function loop(now) {
     setStatus('👀 I see it! Hold still…');
     if (now - S.holdStart >= STABLE_MS) { succeed('detected'); return; }
   } else {
-    if (S.holdStart && now - S.lastSeen > GRACE_MS) { S.holdStart = 0; setRing(0); }
-    $('guide').classList.toggle('seen', !!S.holdStart);
     if (other) {
       setStatus(ROUNDS[other].emoji + ' I see ' + other + '!');
       if (other !== S.lastOtherColor && now - otherSpokenAt > 6000 && !S.holdStart) {
@@ -486,7 +626,6 @@ function updateDebug() {
   t += S.log.slice(-6).join('\n');
   el.textContent = t;
 }
-setInterval(() => { if (debugOn && !['looking', 'hint'].includes(S.phase)) updateDebug(); }, 500);
 
 // ---------------- controls ----------------
 document.querySelectorAll('.mode').forEach((b) => {
@@ -507,16 +646,31 @@ if (params.get('mode') && ['colors', 'objects', 'mix'].includes(params.get('mode
   document.querySelectorAll('.mode').forEach((x) => x.classList.toggle('on', x.dataset.mode === S.mode));
 }
 
-$('startBtn').addEventListener('click', startGame);
-$('againBtn').addEventListener('click', () => { $('donePanel').hidden = true; startGame(); });
-$('flipBtn').addEventListener('click', async () => {
-  S.facing = S.facing === 'user' ? 'environment' : 'user';
-  try { await openCamera(); } catch (e) { setMessage('Could not switch camera.'); }
+$('startBtn').addEventListener('click', () => startGame());
+$('againBtn').addEventListener('click', () => startGame());
+$('resumeBtn').addEventListener('click', () => startGame(true));
+$('parentHelp').addEventListener('click', () => {
+  if (S.phase === 'sayback' && sayCtrl) sayCtrl.skip();
+  else succeed('parent');
 });
+$('flipBtn').addEventListener('click', async () => {
+  if (!S.stream || document.hidden) return;
+  $('flipBtn').disabled = true;
+  S.facing = S.facing === 'user' ? 'environment' : 'user';
+  try {
+    if (await openCamera()) $('flipBtn').disabled = false;
+  } catch (e) {
+    S.facing = S.facing === 'user' ? 'environment' : 'user';
+    pauseGame('Could not switch camera. · 無法切換相機，請重試。');
+  }
+});
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+window.addEventListener('pagehide', () => { pauseGame(); releaseDetector(); });
 
 document.addEventListener('keydown', (e) => {
   if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
-  if (e.code === 'Space') {
+  if (e.code === 'Space' && !['idle', 'starting', 'paused', 'done'].includes(S.phase)) {
     e.preventDefault();
     if (S.phase === 'sayback' && sayCtrl) { sayCtrl.skip(); }
     else succeed('parent');
@@ -533,7 +687,6 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   $('startNote').textContent = 'This browser cannot use the camera here. · 這個瀏覽器無法使用攝影機';
 }
 
-requestAnimationFrame(loop);
 
 // Test hooks
 window.ShowMe = {

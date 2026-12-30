@@ -127,7 +127,7 @@ async function refreshClips(){
   if(book) clips=await readClips(book.slug,voice,pages);
 }
 function audioContext(){
-  try{if(navigator.audioSession)navigator.audioSession.type=recording?'play-and-record':'playback';}catch(e){}
+  try{if(navigator.audioSession)navigator.audioSession.type=recording&&!recording.released?'play-and-record':'playback';}catch(e){}
   if(!ctx && AC) ctx=new AC();
   if(ctx && ctx.state!=='running'){ try{ const p=ctx.resume(); if(p&&p.catch)p.catch(()=>{}); }catch(e){} }
   return ctx;
@@ -196,11 +196,14 @@ function setLevel(level){
   $('meter').setAttribute('aria-valuenow',String(n));
 }
 function releaseRecording(r){
+  if(r.released)return;
+  r.released=true;
   clearInterval(r.timer);
   if(r.raf)cancelAnimationFrame(r.raf);
   if(r.stream)r.stream.getTracks().forEach(t=>{t.onended=null;t.stop();});
   try{if(r.source)r.source.disconnect();}catch(e){}
   try{if(r.analyser)r.analyser.disconnect();}catch(e){}
+  try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
   setLevel(0);
 }
 function formatTime(sec){
@@ -209,18 +212,25 @@ function formatTime(sec){
 }
 
 async function startRecording(){
-  if(busy||recording||!book||!pages[idx])return;
+  if(document.hidden||busy||recording||!book||!pages[idx])return;
   stopPlayback(); clearStatus();
   if(!db){status('This browser cannot save recordings. Try a regular browser window.','此瀏覽器無法儲存錄音，請使用一般瀏覽視窗。',true);return;}
   if(!supported()){status('Recording needs a browser with microphone support, such as Chrome or Safari, over HTTPS.','錄音需要支援麥克風的瀏覽器（如 Chrome 或 Safari）及 HTTPS 連線。',true);return;}
   audioContext();
   const p=pages[idx];
-  const r={slug:book.slug,voice,page:p.index,text:p.text,chunks:[],cancelled:false};
+  const r={slug:book.slug,voice,page:p.index,text:p.text,chunks:[]};
   recording=r;
   busy=true;render();
   status('Waiting for microphone permission…','等待麥克風權限…');
   try{
-    r.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    // A permission prompt can outlive Stop, a page hide, or even a new take.
+    if(recording!==r||document.hidden){
+      stream.getTracks().forEach(t=>t.stop());
+      if(recording===r)stopRecording();
+      return;
+    }
+    r.stream=stream;
     const type=mimeType();
     const options={audioBitsPerSecond:64000};
     if(type)options.mimeType=type;
@@ -232,8 +242,7 @@ async function startRecording(){
     rec.onstop=()=>finishRecording(r);
     rec.onerror=()=>{
       r.error=true;
-      if(rec.state!=='inactive'){try{rec.stop();}catch(e){}}
-      else finishRecording(r);
+      if(recording===r)stopRecording();
     };
     rec.start(250);
     r.started=performance.now();
@@ -246,7 +255,7 @@ async function startRecording(){
       r.source.connect(r.analyser);
       const data=new Float32Array(r.analyser.fftSize);
       const tick=()=>{
-        if(recording!==r||r.finishing)return;
+        if(recording!==r||r.released)return;
         r.analyser.getFloatTimeDomainData(data);
         let sum=0;for(const n of data)sum+=n*n;
         setLevel(Math.sqrt(sum/data.length)*4.5);
@@ -259,11 +268,12 @@ async function startRecording(){
       $('timer').textContent=formatTime(sec);
       if(sec>=MAX_SECONDS)stopRecording();
     },200);
-    r.stream.getAudioTracks().forEach(t=>{t.onended=()=>stopRecording();});
+    r.stream.getAudioTracks().forEach(t=>{t.onended=()=>{if(recording===r)stopRecording();};});
     $('timer').textContent='0:00';
     status('Recording. Read the page, then tap Stop.','錄音中，請朗讀這一頁，完成後點選停止。');
     render();
   }catch(e){
+    if(recording!==r)return;
     releaseRecording(r);
     recording=null;busy=false;
     if(e && (e.name==='NotAllowedError'||e.name==='SecurityError'))
@@ -276,16 +286,27 @@ async function startRecording(){
 }
 function stopRecording(){
   const r=recording;
-  if(!r||!r.rec||r.finishing)return;
+  if(!r||r.released)return;
+  if(!r.rec){
+    recording=null;busy=false;
+    status('Recording canceled.','已取消錄音。');
+    render();
+    return;
+  }
   busy=true;
+  // A suspended browser may never deliver the recorder's final event. In
+  // that case unlock the controls without saving a potentially partial take.
+  r.stopTimer=setTimeout(()=>{r.error=true;finishRecording(r);},5000);
   try{
     if(r.rec.state!=='inactive')r.rec.stop();
-    else finishRecording(r);
   }catch(e){r.error=true;finishRecording(r);}
+  // Stop capturing now, even if the final dataavailable/stop events are delayed.
+  releaseRecording(r);
   render();
 }
 async function finishRecording(r){
-  if(r.finishing)return;
+  if(recording!==r||r.finishing)return;
+  clearTimeout(r.stopTimer);
   r.finishing=true;busy=true;
   releaseRecording(r);
   render();
@@ -293,12 +314,8 @@ async function finishRecording(r){
     if(r.error)throw new Error('Recording interrupted');
     const blob=new Blob(r.chunks,{type:r.rec.mimeType||r.chunks[0]?.type||'audio/webm'});
     if(!blob.size)throw new Error('Empty recording');
-    let trim;
-    try{trim=await analyze(blob);}
-    catch(e){
-      const duration=Math.max(.1,(performance.now()-r.started)/1000);
-      trim={silent:false,duration,start:0,end:duration,untrimmed:true};
-    }
+    // Playback needs this same decoder. Never replace a good take on failure.
+    const trim=await analyze(blob);
     if(trim.silent){
       status('We could not hear any sound. Please try recording again.','沒有聽到聲音，請再錄一次。',true);
       return;
@@ -522,7 +539,8 @@ function render(animate=false){
   $('recordMode').setAttribute('aria-pressed',String(mode==='record'));
   $('playMode').setAttribute('aria-pressed',String(mode==='play'));
   $('recordPanel').hidden=mode!=='record';$('playPanel').hidden=mode!=='play';
-  $('workspace').classList.toggle('recording',!!recording&&!!recording.rec);
+  const capturing=!!recording&&!!recording.rec&&!recording.released;
+  $('workspace').classList.toggle('recording',capturing);
   $('workspace').classList.toggle('playing-mode',mode==='play');
   $('workspace').setAttribute('aria-busy',String(busy));
   if(!book||!pages.length)return;
@@ -536,7 +554,11 @@ function render(animate=false){
   $('pageText').textContent=p.text;
   $('pageText').classList.toggle('long',(p.text||'').length>100);
   $('progress').textContent=v.name+' · '+clips.size+' / '+pages.length+' recorded · 已錄音';
-  if(recording){
+  if(recording&&!recording.rec){
+    $('pageState').textContent=pair('Waiting for microphone permission','等待麥克風權限');
+  }else if(recording&&recording.released){
+    $('pageState').textContent=pair('Checking recording','正在檢查錄音');
+  }else if(capturing){
     $('pageState').textContent=pair('● Recording as '+v.name,'正在錄製');
   }else if(mode==='play'){
     $('pageState').textContent=ended?pair('The end','故事結束'):clip?pair('♥ '+v.name+"'s recording",'家庭錄音'):pair('Site narration', '網站朗讀');
@@ -547,8 +569,8 @@ function render(animate=false){
 
   bilingual($('recordLabel'),clip?'Re-record':'Record',clip?'重新錄音':'開始錄音');
   $('recordBtn').disabled=lock||!db;
-  $('recordBtn').hidden=!!(recording&&recording.rec);
-  $('stopBtn').disabled=!(recording&&recording.rec&&!recording.finishing);
+  $('recordBtn').hidden=!!recording;
+  $('stopBtn').disabled=!recording||!!recording.released;
   $('previewBtn').disabled=lock||!clip;
   const previewing=mode==='record'&&playback;
   if(previewing)bilingual($('previewBtn'),'■ Stop listening','停止試聽');
@@ -558,7 +580,7 @@ function render(animate=false){
   $('listenOriginal').disabled=lock;
   if(previewing&&playback.kind!=='recording')bilingual($('listenOriginal'),'Stop listening','停止試聽');
   else bilingual($('listenOriginal'),'Listen to site narration','聽聽網站朗讀');
-  bilingual($('meterState'),recording&&recording.rec?'● Recording':'Microphone',recording&&recording.rec?'錄音中':'麥克風');
+  bilingual($('meterState'),capturing?'● Recording':'Microphone',capturing?'錄音中':'麥克風');
 
   if(playback&&mode==='play'){
     if(playback.paused)bilingual($('playBtn'),'▶ Resume','繼續播放');
@@ -701,8 +723,11 @@ async function importClips(file){
       seen.add(c.page);
       const page=list.find(p=>p.index===c.page);
       if(c.text!==page.text)throw new Error('Page text changed');
+      const blob=base64ToBlob(c.audio,c.type);
+      const duration=(await decode(blob)).duration;
+      if(!Number.isFinite(duration)||duration<=c.start||duration+.05<c.end)throw new Error('Invalid audio');
       imported.push({key:clipKey(b.slug,target.id,c.page),book:b.slug,voice:target.id,page:c.page,
-        text:c.text,blob:base64ToBlob(c.audio,c.type),start:c.start,end:c.end,duration:c.duration,created:Date.now()});
+        text:c.text,blob,start:c.start,end:Math.min(c.end,duration),duration,created:Date.now()});
     }
     const existing=await readClips(b.slug,target.id,list);
     const overlaps=imported.filter(c=>existing.has(c.page)).length;
@@ -784,15 +809,12 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight'){e.preventDefault();go(idx+1);}
   if(e.key==='ArrowLeft'){e.preventDefault();go(idx-1);}
 });
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){
-    if(recording&&recording.rec)stopRecording();
-    if(playback)pausePlayback();
-  }
-});
-window.addEventListener('pagehide',()=>{
-  if(recording&&recording.stream)recording.stream.getTracks().forEach(t=>t.stop());
-});
+function onHide(){
+  stopRecording();
+  if(playback)pausePlayback();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)onHide();});
+window.addEventListener('pagehide',onHide);
 window.addEventListener('beforeunload',e=>{
   if(recording){e.preventDefault();e.returnValue='';}
 });

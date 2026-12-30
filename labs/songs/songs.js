@@ -20,9 +20,17 @@
   let log = [];
   let wakeLock = null;
   let runMode = mode;
+  let micBlocked = false;
+
+  function lockChoices(locked) {
+    for (const b of $('choices').children) b.disabled = locked;
+    document.querySelectorAll('input[name=mode]').forEach(i => { i.disabled = locked; });
+    $('start').disabled = $('again').disabled = locked;
+  }
 
   function setState(s) {
     state = s;
+    $('parents').hidden = !['prompting', 'listening', 'modeling'].includes(s);
     $('stage').dataset.state = s;
     log.push({ state: s, line: position.line, word: position.word, at: performance.now() });
     if (log.length > 300) log.shift();
@@ -46,13 +54,14 @@
       const zh = document.createElement('small'); zh.lang = 'zh-Hant'; zh.textContent = song.zh;
       const c = document.createElement('small'); c.className = 'count'; c.textContent = count + ' singing turns';
       b.append(emoji, title, zh, c);
-      b.addEventListener('click', () => { selected = song; renderChoices(); });
+      b.addEventListener('click', () => { if (state === 'home') { selected = song; renderChoices(); } });
       $('choices').append(b);
     });
     document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === mode; });
   }
 
   document.querySelectorAll('input[name=mode]').forEach(i => i.addEventListener('change', () => {
+    if (state !== 'home') return;
     mode = i.value === 'more' ? 'more' : 'last';
     try { localStorage.setItem(KEY, mode); } catch (_) {}
     renderChoices();
@@ -124,8 +133,17 @@
         cancelAnimationFrame(raf); clearInterval(timer);
         activeWaits.delete(done); resolve();
       }
+      let lastAudioTime = ctx.currentTime, lastProgress = performance.now();
       function tick() {
         if (finished) return;
+        if (ctx.currentTime !== lastAudioTime) {
+          lastAudioTime = ctx.currentTime;
+          lastProgress = performance.now();
+        } else if (performance.now() - lastProgress > 1200) {
+          if (state === 'done') stopAudio();
+          else if (state !== 'paused') togglePause();
+          return done();
+        }
         if (onTick) onTick();
         if (ctx.currentTime >= deadline) { done(); return; }
         cancelAnimationFrame(raf);
@@ -324,10 +342,19 @@
       skipPrompt: true,
       storyMode: true,
       lang: 'en-US',
-      settings: { maxTries: 3 },
-      onVadInit(ok) {
+      useMic: !micBlocked,
+      hasSkipButton: true,
+      // Includes permission, recognition grace periods and any hint audio.
+      turnTimeoutMs: micBlocked ? 2000 : 7900,
+      settings: { maxTries: 3, silenceTimeoutMs: 1950 },
+      onRecognitionError(error, info) {
+        if (token === generation && !info.vadActive &&
+            ['not-allowed', 'service-not-allowed', 'audio-capture'].includes(error)) micBlocked = true;
+      },
+      onVadInit(ok, error) {
+        if (error === 'timeout' && token === generation) micBlocked = true;
         if (token !== generation) return;
-        if (!ok) cue('Your turn! A grown-up can help.', '麥克風無法使用，請大人按空白鍵或右箭頭。', '🎤');
+        if (!ok) cue('Your turn! A grown-up can help.', '請大人按算完成或跳過。', '🎤');
       },
       onState(s) {
         if (token !== generation) return;
@@ -335,8 +362,8 @@
         if (s.phase === 'prompting') {
           cue('Your turn!', '輪到你了', '🎤');
         } else if (s.phase === 'listening') {
-          if (window.__songMicOk === false) {
-            cue('Your turn! A grown-up can help.', '麥克風無法使用，請大人按空白鍵或右箭頭。', '🎤');
+          if (micBlocked) {
+            cue('Your turn! A grown-up can help.', '請大人按算完成或跳過。', '🎤');
           } else {
             cue(s.tryNumber === 3 ? 'Any try counts! Sing it!' : "I'm listening…", s.tryNumber === 3 ? '試試看，出聲就可以！' : '我在聽，說出缺少的單字', '🎤');
           }
@@ -358,12 +385,19 @@
       },
       feedback: async phase => {
         if (token !== generation) return true;
-        if (phase === 'modeling' || phase === 'final-model') {
-          await playClip(w.hint, token);
+        if (phase === 'modeling') {
+          // One short example. Long spoken hints can consume the whole turn.
+          if (ctrl && ctrl.getState().tryNumber === 1) {
+            const hint = buffers.get(w.hint);
+            if (hint && hint.duration <= 1.6) await playClip(w.hint, token);
+            else await playSegment(i, i + 1, token);
+          }
           return true;
         }
-        // Success flows straight back into the missing lyric.
-        if (phase === 'success') return true;
+        if (phase === 'success' || phase === 'final-model') {
+          stopAudio();
+          return true; // The next sung segment starts with the answer.
+        }
         return false;
       }
     });
@@ -375,7 +409,7 @@
     el.classList.remove('missing', 'revealed', 'hidden-word');
     el.textContent = w.text;
     el.removeAttribute('aria-label');
-    log.push({ state: 'result', target: w.target, reason: result.reason, tries: result.tries, line: position.line, word: i });
+    log.push({ state: 'result', target: w.target, reason: result.reason, outcome: result.outcome, tries: result.tries, line: position.line, word: i });
     return result;
   }
 
@@ -402,14 +436,15 @@
             highlight(-1);
             continue;
           }
-          setState('celebrating');
           wordEl(from).classList.add('filled');
-          if (result.reason === 'final-model') cue("Let's sing it together!", '我們一起唱', '🎵');
-          else cue('Yay! You did it!', '太棒了！', '🌟');
-          celebrate(false);
-          await delay(.7);
-          if (token !== generation) return;
-          $('confetti').replaceChildren();
+          if (result.outcome !== 'modeled') {
+            setState('celebrating');
+            cue('Yay! You did it!', '太棒了！', '🌟');
+            celebrate(false);
+            await delay(.7);
+            if (token !== generation) return;
+            $('confetti').replaceChildren();
+          }
         }
 
         let to = from + 1;
@@ -456,17 +491,6 @@
     await playClip(data.extras.done, token);
   }
 
-  async function prepareMic() {
-    window.__songMicOk = true;
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('No microphone');
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      stream.getTracks().forEach(t => t.stop());
-    } catch (_) {
-      window.__songMicOk = false;
-    }
-  }
-
   async function keepAwake() {
     try {
       if (navigator.wakeLock && !wakeLock) {
@@ -481,21 +505,23 @@
   }
 
   async function startSong() {
+    if (state === 'loading') return;
     interrupt();
     const token = generation;
-    ensureAudio();
+    const previous = state;
+    setState('loading');
+    lockChoices(true);
+    micBlocked = false;
     runMode = mode;
-    $('start').disabled = true;
     $('loadStatus').textContent = 'Getting the music ready… 準備音樂中…';
     try {
+      ensureAudio();
       const paths = new Set(Object.values(data.extras));
       selected.lines.forEach(l => {
         paths.add(l.audio);
         l.words.forEach(w => { if (isPause(w)) paths.add(w.hint); });
       });
       await Promise.all(Array.from(paths, load));
-      if (token !== generation) return;
-      await prepareMic();
       if (token !== generation) return;
       if (ctx.state !== 'running') await ctx.resume();
       if (token !== generation) return;
@@ -518,9 +544,11 @@
       run();
     } catch (err) {
       console.error(err);
-      if (token === generation) $('loadStatus').textContent = 'Could not start the song. Please try again. 無法開始播放，請再試一次。';
+      if (token !== generation) return;
+      setState(previous);
+      $('loadStatus').textContent = 'Could not start the song. Please try again. 無法開始播放，請再試一次。';
     } finally {
-      $('start').disabled = false;
+      if (state !== 'loading') lockChoices(false);
     }
   }
 
@@ -532,7 +560,7 @@
     $('chooser').hidden = false;
     $('confetti').replaceChildren();
     $('loadStatus').textContent = '';
-    $('start').disabled = false;
+    lockChoices(false);
     renderChoices();
   }
 
@@ -545,7 +573,7 @@
   }
 
   function togglePause() {
-    if ($('player').hidden || state === 'done' || state === 'home') return;
+    if ($('player').hidden || ['done', 'home', 'loading'].includes(state)) return;
     if (state === 'paused') {
       ensureAudio();
       $('pause').textContent = 'Pause';
@@ -579,6 +607,7 @@
     const ln = selected.lines[position.line];
     const current = position.word;
     if (ctrl) {
+      stopAudio();
       ctrl.skip();
       return;
     }
@@ -599,7 +628,15 @@
     restartFromPosition();
   }
 
+  function approve() {
+    if (ctrl && state !== 'success' && !ctrl.getState().settled) {
+      stopAudio();
+      ctrl.approve();
+    }
+  }
+
   document.addEventListener('keydown', e => {
+    if (e.target && e.target.tagName === 'BUTTON' && e.key !== 'ArrowRight') return;
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if ($('player').hidden) return;
     if (e.code !== 'Space' && e.key !== ' ' && e.key !== 'ArrowRight') return;
@@ -608,19 +645,16 @@
     if (e.repeat) return;
     if (e.key === 'ArrowRight') {
       skip();
-    } else if (ctrl) {
-      const s = ctrl.getState();
-      if (state !== 'success' && !s.settled) {
-        stopAudio();
-        ctrl.approve();
-      }
-    }
+    } else approve();
   }, true);
 
   document.addEventListener('keyup', e => {
+    if (e.target && e.target.tagName === 'BUTTON') return;
     if (!$('player').hidden && (e.code === 'Space' || e.key === ' ')) e.preventDefault();
   }, true);
 
+  $('approve').addEventListener('click', approve);
+  $('skip').addEventListener('click', skip);
   $('start').addEventListener('click', startSong);
   $('again').addEventListener('click', startSong);
   $('back').addEventListener('click', goHome);
@@ -628,6 +662,7 @@
   $('pause').addEventListener('click', togglePause);
 
   window.addEventListener('pagehide', () => {
+    if (state === 'loading') return goHome();
     interrupt(); releaseWake();
     if (!$('player').hidden && state !== 'done') {
       setState('paused');
@@ -636,6 +671,7 @@
     }
   });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state === 'loading') return goHome();
     if (document.hidden && !$('player').hidden && !['done', 'home', 'paused'].includes(state)) togglePause();
   });
 
