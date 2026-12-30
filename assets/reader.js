@@ -79,12 +79,16 @@
   bar.appendChild(nextBtn);
 
   var fullscreen;
-  import('./fullscreen.js?v=3').then(function (ui) {
+  import('./fullscreen.js?v=4').then(function (ui) {
     fullscreen = ui.installFullscreen(bar, nextBtn, function () {
       fitPage();
       layoutVideo();
       layoutChoices();
-    }, {picture: img});
+    }, {
+      picture: img,
+      onPrev: function () { prevBtn.click(); },
+      onNext: function () { nextBtn.click(); }
+    });
   });
 
   // On a wide screen the page is height-limited. Only tuck the top controls
@@ -600,7 +604,7 @@
   // swipe
   var sx = null, sy = null;
   frame.addEventListener('touchstart', function (e) {
-    if (e.touches.length !== 1) { sx = null; return; }
+    if ((fullscreen && fullscreen.isActive()) || e.touches.length !== 1) { sx = null; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
   }, { passive: true });
   frame.addEventListener('touchend', function (e) {
@@ -1027,7 +1031,6 @@
       frame.appendChild(resumeBtn);
     }
     resumeBtn.hidden = !on;
-    if (on && fullscreen) fullscreen.showControls();
   }
 
   function startFailed(why) {
@@ -1145,7 +1148,6 @@
     showNote(noDevice
       ? 'Mic unavailable. Use the arrows. 麥克風無法使用，請用箭頭翻頁。'
       : 'Mic not allowed. Use the arrows. 麥克風未允許，請用箭頭翻頁。');
-    if (fullscreen) fullscreen.showControls();
   }
 
   // Each reading starts with the mode chosen on its cover.

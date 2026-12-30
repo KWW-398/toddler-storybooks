@@ -8,9 +8,13 @@
  const book=Number(document.body.dataset.book);
  const speaker=$('speaker'),line=$('line'),actions=$('actions'),status=$('status'),mic=$('mic');
  const nav=document.querySelector('nav');
- let fullscreen;
- import('../fullscreen.js?v=3').then(ui=>{
-   fullscreen=ui.installFullscreen(nav,null,undefined,{picture:$('picture')});
+ import('../fullscreen.js?v=4').then(ui=>{
+   ui.installFullscreen(nav,null,undefined,{
+     // Each scene replaces the SVG inside the full-width container.
+     get picture() { return $('picture').firstElementChild || $('picture'); },
+     // Only a spoken or tapped reply can advance the conversation.
+     onPrev:()=>$('back').click()
+   });
  });
  let state={book,node:'start'},history=[],started=false,sound=true,now='',resumeMic=false;
  const ended=()=>!page(state).choices.length;
@@ -34,7 +38,6 @@
  function report(text,mode) {
    status.textContent=text;
    status.disabled=mode!=='retry';
-   if (mode==='retry' && fullscreen) fullscreen.showControls();
    mic.dataset.live=status.dataset.live=String(mode==='live');
    $('micLabel').textContent=mode==='live'?'Listening':speech.on?'Mic on':'Mic off';
  }

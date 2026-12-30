@@ -513,7 +513,8 @@
   // ---------- start ----------
   const fullscreenBtn = $('fullscreenBtn');
   let fullscreenReady = false;
-  import('../../assets/fullscreen.js?v=3').then(ui => {
+  import('../../assets/fullscreen.js?v=4').then(ui => {
+    // No page turns here. The grown-up skip key can bypass a checkpoint.
     ui.installFullscreen(null, null, () => {}, {
       button: fullscreenBtn, surface: document.body, picture: stage, preserveSurface: true,
       ignoreClick: e => !started || !!e.target.closest('#end, #listen, #heard, #missing')

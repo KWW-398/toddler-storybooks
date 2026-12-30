@@ -473,9 +473,11 @@
     hush();clearTurn();updateMic();setPaused(true);controls();notice('Paused · 暫停',1400);
   }
   controls();
-  import('../../assets/fullscreen.js?v=3').then(ui => {
+  import('../../assets/fullscreen.js?v=4').then(ui => {
     fullscreenUI = ui.installFullscreen(null, null, () => controls(), {
       button: $('full'), surface: $('reader'), picture: $('art'), preserveSurface: true,
+      onPrev: () => { if (pageIndex > first) $('back').click(); },
+      onNext: () => $('next').click(),
       ignoreClick: e => {
         if (completed || $('sheet').open || e.target.closest('#finish,#sheet')) return true;
         if (answering && current().turn.friend && e.target === $('art')) {
@@ -609,7 +611,9 @@
     if (answering && current().turn.friend && e.target===$('art')) otherAnimal(e);
   };
   let origin=null;
-  $('stage').addEventListener('touchstart',e=>{origin=e.touches.length===1?e.touches[0]:null;},{passive:true});
+  $('stage').addEventListener('touchstart',e=>{
+    origin = !fullscreenUI?.isActive() && e.touches.length === 1 ? e.touches[0] : null;
+  },{passive:true});
   $('stage').addEventListener('touchend',e=>{
     if (!origin) return;
     const t=e.changedTouches[0],dx=t.clientX-origin.clientX,dy=t.clientY-origin.clientY;

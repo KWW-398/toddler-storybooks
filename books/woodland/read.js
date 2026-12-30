@@ -19,10 +19,12 @@
   const root = document.documentElement;
   let fullscreenUI;
   reader.classList.add('tools');
-  import('../../assets/fullscreen.js?v=3').then(ui => {
+  import('../../assets/fullscreen.js?v=4').then(ui => {
     fullscreenUI = ui.installFullscreen(null, null, () => tools(), {
       button: byId('full'), surface: reader, picture: scene, preserveSurface: true,
-      ignoreClick: e => swiped || ended || picker.open || !!e.target.closest('#end')
+      onPrev: () => byId('back').click(),
+      onNext: () => byId('next').click(),
+      ignoreClick: e => ended || picker.open || !!e.target.closest('#end')
     });
   });
   function saveSettings() {
@@ -311,10 +313,10 @@
   byId('zh').onclick = () => { chinese.checked = !chinese.checked; chinese.onchange(); tools(); };
   byId('mic').onclick = () => { notice(''); if (listening) stop(); else listen(); tools(); usage('track', 'settings_change', { key: 'listening', value: listening ? 'on' : 'off' }); };
 
-  let origin, swiped = false;
+  let origin;
   reader.addEventListener('pointerdown', e => {
     origin = null;
-    swiped = false;
+    if (fullscreenUI?.isActive()) return;
     if (e.target.closest('button, a, #end')) return;
     origin = { x:e.clientX, y:e.clientY };
   });
@@ -323,7 +325,6 @@
     const dx = e.clientX - origin.x, dy = e.clientY - origin.y;
     origin = null;
     if (Math.abs(dx) > Math.max(52, Math.abs(dy)*1.6)) {
-      swiped = true;
       move(dx < 0 ? 1 : -1);
     }
   });

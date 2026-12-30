@@ -19,7 +19,8 @@ export function installFullscreen(toolbar, before = null, layout = () => {}, opt
   const nativeElement = () => document.fullscreenElement || document.webkitFullscreenElement;
   const request = root.requestFullscreen || root.webkitRequestFullscreen;
   let active = false, pending = false, down = null;
-  const controls = 'button, a, input, select, textarea, label, summary, dialog, [role="button"], [role="group"], #choiceBar, #verbBar, #actions';
+  let lastSideTap = -Infinity;
+  const controls = 'button, a, input, select, textarea, label, summary, dialog, video[controls], audio[controls], [role="button"], [role="group"], #choiceBar, #verbBar, #actions';
 
   function exitNative() {
     if (!nativeElement()) return;
@@ -33,6 +34,7 @@ export function installFullscreen(toolbar, before = null, layout = () => {}, opt
     if (active) return;
     active = true;
     down = null;
+    lastSideTap = -Infinity;
     document.body.classList.add('picture-mode');
     button.setAttribute('aria-pressed', 'true');
     if (!options.preserveSurface) {
@@ -94,38 +96,86 @@ export function installFullscreen(toolbar, before = null, layout = () => {}, opt
     if (options.preserveSurface) e.stopImmediatePropagation();
   });
 
-  // Capture presses before child controls handle them, including choice
-  // buttons that stop propagation.
-  document.addEventListener('pointerdown', e => {
-    down = [e.clientX, e.clientY];
-  }, true);
-  document.addEventListener('pointercancel', () => { down = null; }, true);
-  // Future page turning can hook into the left and right zones here.
+  function canTap(e) {
+    return e.target instanceof Element && main.contains(e.target) && !button.contains(e.target) &&
+      !e.target.closest(controls) && !options.ignoreClick?.(e);
+  }
+
+  // Only click activates a zone. Track the entire press in capture phase so a
+  // drag back to its starting point or a second finger invalidates that click.
+  function beginPress(e) {
+    if (!active) return;
+    const multi = e.isPrimary === false || (down && !down.ended && down.id !== e.pointerId);
+    down = {
+      id: e.pointerId, x: e.clientX, y: e.clientY,
+      blocked: multi || e.button > 0 || !canTap(e)
+    };
+  }
+  function moved(e) {
+    return Math.hypot(e.clientX - down.x, e.clientY - down.y) > 16;
+  }
+  function trackPress(e) {
+    if (!down || down.ended || down.blocked) return;
+    if (e.pointerId !== down.id || moved(e)) down.blocked = true;
+  }
+  function endPress(e) {
+    if (!down || down.ended) return;
+    trackPress(e);
+    if (!canTap(e)) down.blocked = true;
+    down.ended = true;
+  }
+  function cancelPress() {
+    if (active) down = { blocked: true, ended: true };
+  }
+  document.addEventListener('pointerdown', beginPress, true);
+  document.addEventListener('pointermove', trackPress, true);
+  document.addEventListener('pointerup', endPress, true);
+  document.addEventListener('pointercancel', cancelPress, true);
+  if (typeof PointerEvent === 'undefined') {
+    const passive = { capture: true, passive: true };
+    document.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) beginPress(e.touches[0]);
+      else cancelPress();
+    }, passive);
+    document.addEventListener('touchmove', e => trackPress(e.touches[0]), passive);
+    document.addEventListener('touchend', e => endPress(e.changedTouches[0]), passive);
+    document.addEventListener('touchcancel', cancelPress, passive);
+  }
+
   function handleFullscreenPictureTap(e) {
     const picture = options.picture || main;
     const rect = picture.getBoundingClientRect();
-    let left = rect.left, width = rect.width;
-    if (picture instanceof HTMLImageElement && picture.naturalWidth &&
-        getComputedStyle(picture).objectFit === 'contain') {
-      width = Math.min(rect.width, rect.height * picture.naturalWidth / picture.naturalHeight);
+    let {left, top, width, height} = rect;
+    // The image element can include letterboxing, especially in portrait.
+    const style = picture instanceof HTMLImageElement ? getComputedStyle(picture) : null;
+    if (style?.objectFit === 'contain' && picture.naturalWidth && picture.naturalHeight) {
+      const ratio = picture.naturalWidth / picture.naturalHeight;
+      width = Math.min(rect.width, rect.height * ratio);
+      height = Math.min(rect.height, rect.width / ratio);
       left += (rect.width - width) / 2;
+      // Woodland uses a lower vertical alignment on portrait screens.
+      const y = style.objectPosition?.split(' ')[1];
+      top += (rect.height - height) * (y?.endsWith('%') ? parseFloat(y) / 100 : 0.5);
     }
     if (!width) { left = 0; width = root.clientWidth; }
     const position = (e.clientX - left) / width;
-    if (position < 1 / 3) {
-      // Left third: reserved for the previous page.
-    } else if (position >= 2 / 3) {
-      // Right third: reserved for the next page.
-    } else {
+    if (position >= 1 / 3 && position < 2 / 3) {
       leaveFullscreen();
+      return;
     }
+    if (!Number.isFinite(position) || position < 0 || position > 1 ||
+        e.clientY < top || e.clientY > top + height) return;
+    const turn = position < 1 / 3 ? options.onPrev : options.onNext;
+    const now = Date.now();
+    if (!turn || now - lastSideTap < 300) return;
+    lastSideTap = now;
+    turn();
   }
 
   document.addEventListener('click', e => {
-    if (!active || !(e.target instanceof Element) || button.contains(e.target)) return;
-    if (!main.contains(e.target) || e.target.closest(controls)) return;
-    if (down && e.detail && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 16) return;
-    if (options.ignoreClick && options.ignoreClick(e)) return;
+    if (!active || e.button > 0 || !canTap(e)) return;
+    if (down && (down.blocked || moved(e))) return;
+    down = null;
     handleFullscreenPictureTap(e);
   }, true);
   return {start, showControls: leaveFullscreen, isActive: () => active};
