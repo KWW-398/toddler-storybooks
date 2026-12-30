@@ -28,12 +28,12 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
   box-shadow: 0 6px 20px rgba(90,61,43,.22); background: #fffaf0; }
 
 /* The arrows stay put as page progress gives way to speech feedback. */
+body { --control-height: clamp(44px, 6vh, 56px); }
 #bottombar {
   display: grid; align-items: center;
   grid-template-columns: auto auto minmax(0, 1fr) auto auto;
   column-gap: clamp(6px, 1.25vw, 20px);
   padding: 4px 10px 7px;
-  --control-height: clamp(44px, 6vh, 56px);
 }
 .arrow {
   width: clamp(76px, 13vw, 168px); height: var(--control-height);
@@ -263,4 +263,19 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
   .wide #voices #narrationSwitch { margin-top: 4px; padding-block: 2px; gap: 1px; }
   .wide #narrationSwitch .nbtn { min-height: 26px; padding-block: 1px; }
   .wide #narrationSwitch .nlabel { font-size: 12px; }
+}
+
+/* Keep the command panel and parent checkmark clear of the controls.
+   The footer adds 11px of padding; leave another 10px for clearance. */
+body:not(.picture-mode) #storyVoice.sv-bottom.sv-command,
+body:not(.picture-mode) #storyVoiceApprove {
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom) + var(--control-height) + 21px);
+}
+
+/* Verb books put their indicators inside the frame, above both button rows.
+   In wide mode the mic and voice selectors occupy the upper corners. */
+body:not(.picture-mode) .wide #momoApprove { top: auto; bottom: 10px; }
+@media (max-height: 500px) {
+  body:not(.picture-mode) .wide #momoHear { left: var(--side); }
 }

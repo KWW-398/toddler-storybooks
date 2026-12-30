@@ -89,3 +89,19 @@
 /* Avoid covering existing microphone badges in the top-right corner. */
 body:has(#listenDot) #storyVoiceApprove,
 body:has(#badge) #storyVoiceApprove { top: auto; bottom: 12px; }
+
+/* Woodland and Bunny show a toolbar above the picture and replies below.
+   Return to the original corners when the toolbar is hidden. */
+body:has(#reader.tools .top.controls) #storyVoice.sv-top,
+body:has(#reader.visible #listenDot) #storyVoice,
+body:has(#reader.tools .top.controls) #storyVoiceApprove,
+body:has(#reader.visible #listenDot) #storyVoiceApprove {
+  top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+  bottom: auto;
+}
+
+/* Talk Together has a header with a bookshelf link and settings. */
+body:not(.picture-mode):has(#tools #mic) #storyVoice.sv-top,
+body:not(.picture-mode):has(#tools #mic) #storyVoiceApprove {
+  top: calc(max(6px, env(safe-area-inset-top)) + 68px);
+}
