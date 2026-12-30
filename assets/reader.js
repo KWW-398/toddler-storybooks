@@ -730,7 +730,7 @@
     sit:   'sit down|sits down|sitting down|sitdown|sit|sits|sat|sitting|seat|set down|sid down|sid|siting down|siting',
     eat:   'eat|eats|ate|eaten|eating|eat up|eating up',
     sleep: 'sleep|sleeps|slept|sleeping|sleepy|asleep|go to sleep|going to sleep',
-    run:   'run|runs|ran|running|run run',
+    run:   'run run|run|runs|ran|running',
     clap:  'clap|claps|clapped|clapping|clap hands|clapping hands|klap',
     wave:  'wave|waves|waved|waving|wave bye|bye bye wave|waive|waiving',
     drink: 'drink|drinks|drank|drinking|drink water|drinking water',
@@ -1353,7 +1353,7 @@
         return [v.verb];
       }
       function synonymsFor(v) {
-        return formsFor(v).filter(function (f) { return f !== v.verb; }).concat(v.zh ? [v.zh] : []).concat(v.verb === 'sit' ? ['坐'] : []);
+        return formsFor(v).filter(function (f) { return f !== v.verb; }).concat(v.zh ? [v.zh] : []).concat(v.verb === 'sit' ? ['坐'] : []).concat(v.verb === 'run' ? ['跑'] : []);
       }
       function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
       function dropLegacy() {
@@ -1420,6 +1420,7 @@
               var zh = VERBS[j].zh;
               var cleaned = window.RetryFlow.normalizeText(text);
               if (VERBS[j].verb === 'sit' && cleaned === '坐') zh = '坐';
+              if (VERBS[j].verb === 'run' && cleaned === '跑') zh = '跑';
               if (zh && (cleaned === zh || (zh.length > 1 && cleaned.indexOf(zh) >= 0))) {
                 c = { cmd: 'verb:' + VERBS[j].verb, verb: VERBS[j].verb, word: zh };
                 break;
@@ -1545,6 +1546,7 @@
           var said = window.RetryFlow.normalizeText(st.transcript);
           if (VERBS[j].zh && said.indexOf(VERBS[j].zh) >= 0) return VERBS[j].verb;
           if (VERBS[j].verb === 'sit' && said === '坐') return 'sit';
+          if (VERBS[j].verb === 'run' && said === '跑') return 'run';
         }
         return target.verb;
       }
