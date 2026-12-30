@@ -93,3 +93,10 @@ also need to hand over the features of the attempt (`audioStats`); today it pass
   the quiet earpiece speaker; if VAD fails the ladder still works on recognition and timeouts.
   speechSynthesis must start from a tap, and voices load late (pick one in settings after first use).
 - Firefox has no SpeechRecognition: only VAD works, so children pass on the final try by voice.
+
+## What Can Momo Do?
+
+After each page is read, the book asks for the next action. The child can still say any other action,
+or "next", "back", "again" or "home". A bunny indicator moves with the child's voice.
+Parent override: press Enter, or double-tap the small check mark in the top-right corner.
+Test: `python3 books/what-can-momo-do/momo.headless_check.py`.

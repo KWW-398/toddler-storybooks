@@ -1,0 +1,75 @@
+/* What Can Momo Do? — live listening indicator */
+#momoHear {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 250px;
+  max-width: calc(100% - 20px);
+  padding: 8px 18px 8px 10px;
+  border: 3px solid #f0c987;
+  border-radius: 24px;
+  background: rgba(255, 250, 238, .95);
+  box-shadow: 0 5px 18px rgba(76, 48, 27, .22);
+  color: #5a3d2b;
+  pointer-events: none;
+  font-family: inherit;
+  --level: 0;
+  transition: background .12s, border-color .12s;
+}
+#momoHear[hidden], #momoApprove[hidden] { display: none; }
+#momoHear .mh-bunny { width: 78px; height: 86px; flex: none; display: flex; align-items: center; justify-content: center; }
+#momoHear .mh-bunny svg {
+  width: 100%; height: 100%; overflow: visible;
+  transform-origin: 50% 90%;
+  transform: translateY(calc(var(--level) * -12px)) scale(calc(1 + var(--level) * .25));
+  transition: transform .06s ease-out;
+}
+#momoHear .mh-copy { min-width: 0; }
+#momoHear .mh-word { font-size: 30px; line-height: 1.05; color: #c65337; }
+#momoHear .mh-word span { font-size: 19px; color: #8a5b3d; }
+#momoHear .mh-status { font-size: 17px; font-weight: 700; margin: 4px 0; }
+#momoHear .mh-meter { display: flex; align-items: center; gap: 4px; height: 17px; }
+#momoHear .mh-meter i { display: block; width: 17px; height: 7px; border-radius: 5px; background: #eadfc9; }
+#momoHear .mh-meter i:nth-child(2), #momoHear .mh-meter i:nth-child(6) { height: 11px; }
+#momoHear .mh-meter i:nth-child(3), #momoHear .mh-meter i:nth-child(5) { height: 14px; }
+#momoHear .mh-meter i:nth-child(4) { height: 17px; }
+#momoHear .mh-meter i.on { background: #35a66f; }
+#momoHear .mh-tries { font-size: 12px; color: #846d5b; margin-top: 2px; }
+#momoHear.hearing { background: #e9faee; border-color: #36ad75; }
+#momoHear.hearing .mh-status { color: #167c4b; }
+#momoHear[data-phase="success"] { background: #fff1b8; border-color: #e8b82e; }
+#momoHear[data-phase="modeling"], #momoHear[data-phase="final-model"] { border-color: #8bb4df; }
+
+#momoApprove {
+  position: absolute;
+  top: max(6px, env(safe-area-inset-top));
+  right: max(6px, env(safe-area-inset-right));
+  z-index: 8;
+  width: 40px; height: 40px;
+  padding: 0;
+  border: 1px solid rgba(90,61,43,.18);
+  border-radius: 50%;
+  background: rgba(255,250,238,.35);
+  color: rgba(90,61,43,.55);
+  font-size: 17px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#momoApprove:hover, #momoApprove:focus-visible { background: rgba(255,250,238,.95); }
+@media (max-height: 480px) {
+  #momoHear { padding: 4px 12px 4px 6px; gap: 8px; min-width: 200px; border-width: 2px; left: max(6px, env(safe-area-inset-left)); bottom: 6px; }
+  #momoHear .mh-bunny { width: 48px; height: 54px; }
+  #momoHear .mh-word { font-size: 21px; }
+  #momoHear .mh-word span { font-size: 14px; }
+  #momoHear .mh-status { font-size: 13px; margin: 1px 0; }
+  #momoHear .mh-meter { height: 10px; }
+  #momoHear .mh-meter i { height: 6px; width: 13px; }
+  #momoHear .mh-tries { font-size: 10px; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #momoHear .mh-bunny svg { transform: scale(calc(1 + var(--level) * .08)); transition: none; }
+}

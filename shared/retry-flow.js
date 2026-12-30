@@ -516,7 +516,9 @@
     var silenceMs = 0;
     var peakRms = 0;
     var lastTick = 0;
+    var heardLoud = 0;
 
+    var byteBuf = null;
     var TICK_MS = 40;
     var END_SILENCE_MS = 450;
     var MAX_UTTERANCE_MS = 2600;
@@ -531,24 +533,44 @@
       };
     }
 
+    var stopped = false;
+    var starting = false;
+    var sharedCtx = false;
+
     async function start() {
       if (active) return true;
+      if (starting) return false;
       if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         return false;
       }
       var AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return false;
+      starting = true;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        var fresh = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true
           }
         });
-        ctx = new AudioCtx();
-        if (ctx.state === 'suspended') {
-          await ctx.resume().catch(function () {});
+        // The page may have changed while the permission prompt was open.
+        if (stopped) {
+          fresh.getTracks().forEach(function (t) { t.stop(); });
+          starting = false;
+          return false;
+        }
+        stream = fresh;
+        if (opts.useUnlockedAudio && unlockedMicCtx && unlockedMicCtx.state !== 'closed') {
+          ctx = unlockedMicCtx; sharedCtx = true;
+        } else {
+          ctx = new AudioCtx(); sharedCtx = false;
+        }
+        if (ctx.state !== 'running' && ctx.resume) {
+          var resumed = Promise.resolve(ctx.resume()).catch(function () {});
+          // Never leave the child stuck if the browser will not start Web Audio.
+          await Promise.race([resumed, new Promise(function (r) { setTimeout(r, 1200); })]);
+          if (stopped) { starting = false; return false; }
         }
         source = ctx.createMediaStreamSource(stream);
         analyser = ctx.createAnalyser();
@@ -557,12 +579,14 @@
         source.connect(analyser);
         buf = new Float32Array(analyser.fftSize);
         active = true;
+        starting = false;
         noiseFloor = 0.008;
         resetUtterance();
         lastTick = Date.now();
         timer = setInterval(tick, TICK_MS);
         return true;
       } catch (err) {
+        starting = false;
         stop();
         if (opts.onError) opts.onError(err);
         return false;
@@ -590,14 +614,35 @@
       var dt = Math.min(120, Math.max(10, now - lastTick));
       lastTick = now;
 
-      analyser.getFloatTimeDomainData(buf);
+      var clipped = 0;
       var sum = 0;
+      var mean = 0;
+      if (analyser.getFloatTimeDomainData) {
+        analyser.getFloatTimeDomainData(buf);
+      } else {
+        // Older Safari
+        if (!byteBuf) byteBuf = new Uint8Array(buf.length);
+        analyser.getByteTimeDomainData(byteBuf);
+        for (var k = 0; k < buf.length; k++) buf[k] = (byteBuf[k] - 128) / 128;
+      }
+      for (var j = 0; j < buf.length; j++) {
+        if (!isFinite(buf[j])) buf[j] = 0;
+        mean += buf[j];
+        if (Math.abs(buf[j]) >= 0.98) clipped++;
+      }
+      mean = opts.tolerateShouting ? mean / buf.length : 0;
+      // A shouting child can clip a microphone. Clipped or saturated audio is still a voice:
+      // there is deliberately no upper loudness limit.
       for (var i = 0; i < buf.length; i++) {
-        sum += buf[i] * buf[i];
+        var sample = buf[i] - mean;
+        sum += sample * sample;
       }
       var rms = Math.sqrt(sum / buf.length);
 
       var ttsSpeaking = typeof window !== 'undefined' && window.speechSynthesis && window.speechSynthesis.speaking;
+      // In story mode the controller mutes the monitor itself while speaking. Don't let a stuck
+      // speechSynthesis flag (seen on iOS) silence the detector.
+      if (opts.tolerateShouting) ttsSpeaking = false;
       var isGated = muted || ttsSpeaking || now < mutedUntil;
 
       var cfg = getVadConfig();
@@ -609,7 +654,13 @@
         return;
       }
 
-      var above = rms >= threshold;
+      // After a loud shout, automatic gain control may turn the microphone down.
+      // Lower the floor a little afterwards so the child's next, quieter-sounding try still counts.
+      if (opts.tolerateShouting && heardLoud && now - heardLoud < 30000) {
+        threshold = Math.max(cfg.minRms * 0.7, noiseFloor * cfg.multiplier);
+      }
+      if (opts.tolerateShouting && (rms >= 0.45 || clipped > buf.length * 0.05)) heardLoud = now;
+      var above = rms >= threshold || (opts.tolerateShouting && clipped >= 8);
       if (above) {
         if (!speaking) {
           speaking = true;
@@ -645,15 +696,16 @@
       }
 
       if (opts.onLevel) {
-        opts.onLevel({ rms: rms, noiseFloor: noiseFloor, threshold: threshold, speaking: speaking, gated: false });
+        opts.onLevel({ rms: rms, noiseFloor: noiseFloor, threshold: threshold, speaking: speaking, gated: false, clipped: clipped > 0 });
       }
     }
 
     function stop() {
+      stopped = true;
       active = false;
       if (timer) { clearInterval(timer); timer = null; }
       try { if (source) source.disconnect(); } catch (_) {}
-      try { if (ctx) ctx.close(); } catch (_) {}
+      try { if (ctx && !sharedCtx) { var cp = ctx.close(); if (cp && cp.catch) cp.catch(function () {}); } } catch (_) {}
       try {
         if (stream) {
           stream.getTracks().forEach(function (t) { t.stop(); });
@@ -667,7 +719,8 @@
       start: start,
       stop: stop,
       setMuted: setMuted,
-      isActive: function () { return active; }
+      isActive: function () { return active; },
+      isSpeaking: function () { return active && speaking; }
     };
   }
 
@@ -736,6 +789,32 @@
   // =========================================================================
 
   var activeSession = null;
+  var unlockedMicCtx = null;
+
+  // Call from a user gesture. iOS Safari only allows audio and speech to start from a tap.
+  function unlockAudio() {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        if (!unlockedMicCtx || unlockedMicCtx.state === 'closed') unlockedMicCtx = new AudioCtx();
+        if (unlockedMicCtx.state !== 'running' && unlockedMicCtx.resume) {
+          var p = unlockedMicCtx.resume(); if (p && p.catch) p.catch(function () {});
+        }
+        var src = unlockedMicCtx.createBufferSource();
+        src.buffer = unlockedMicCtx.createBuffer(1, 1, 22050);
+        src.connect(unlockedMicCtx.destination);
+        src.start(0);
+      }
+    } catch (_) {}
+    try {
+      if (window.speechSynthesis && window.SpeechSynthesisUtterance && !window.speechSynthesis.speaking) {
+        var u = new window.SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        window.speechSynthesis.speak(u);
+      }
+    } catch (_) {}
+  }
+
 
   /**
    * Run the toddler retry ladder for ONE target word.
@@ -769,6 +848,7 @@
     var synonyms = Array.isArray(params.synonyms) ? params.synonyms : [];
     var modelText = params.modelText || (target.charAt(0).toUpperCase() + target.slice(1) + '!');
     var promptText = params.promptText || ('Can you say ' + target + '?');
+    var chosenTarget = null;
     var useMic = params.useMic !== false;
     var useTts = params.useTts !== false;
 
@@ -778,6 +858,7 @@
 
     var cancelled = false;
     var settled = false;
+    var parentApproved = false;
     var tryNumber = 1;
     var listening = false;
     var speakingAppAudio = false;
@@ -794,8 +875,10 @@
       ? (window.SpeechRecognition || window.webkitSpeechRecognition || null)
       : null;
 
+    var lastPhase = '';
     function emitState(phase, extra) {
       if (cancelled) return;
+      lastPhase = phase;
       var s = currentSettings();
       var payload = Object.assign({
         phase: phase,
@@ -853,13 +936,16 @@
       if (resolvePromise) resolvePromise(result);
     }
 
+    var speakGen = 0;
     async function speak(text, opts) {
       if (!useTts || cancelled) return;
+      var gen = ++speakGen;
       speakingAppAudio = true;
       listening = false;
       stopRecognition();
       if (vad) vad.setMuted(true);
       await speakText(text, currentSettings(), opts);
+      if (gen !== speakGen) return;
       speakingAppAudio = false;
       if (vad) vad.setMuted(false, 350);
     }
@@ -890,17 +976,26 @@
             }
           }
         };
+        var mine = rec;
+        var fatalAsr = false;
         rec.onerror = function (ev) {
-          emitDebug({ type: 'asr-error', error: ev && ev.error });
+          var er = ev && ev.error;
+          emitDebug({ type: 'asr-error', error: er });
+          if (typeof params.onRecognitionError === 'function') {
+            if (er === 'not-allowed' || er === 'service-not-allowed' || er === 'audio-capture' || er === 'language-not-supported') fatalAsr = true;
+            params.onRecognitionError(er, { vadActive: !!(vad && vad.isActive()) });
+          }
         };
         rec.onend = function () {
           // If we're still listening on this try, gently restart ASR
+          if (fatalAsr) { if (rec === mine) rec = null; return; }
           if (listening && !speakingAppAudio && !cancelled && !settled) {
             setTimeout(function () {
+              if (params.storyMode && rec !== mine) return;
               if (listening && !speakingAppAudio && !cancelled && !settled) {
                 startRecognitionForTurn();
               }
-            }, 180);
+            }, params.storyMode ? 250 : 180);
           }
         };
         rec.start();
@@ -915,9 +1010,10 @@
       listening = false;
       stopRecognition();
 
+      var said = chosenTarget || target;
       var praise = reason === 'voice-attempt-pass'
-        ? ('Great trying! ' + target.charAt(0).toUpperCase() + target.slice(1) + '! You did it!')
-        : ('Yes! ' + target.charAt(0).toUpperCase() + target.slice(1) + '! Great job!');
+        ? ('Great trying! ' + said.charAt(0).toUpperCase() + said.slice(1) + '! You did it!')
+        : ('Yes! ' + said.charAt(0).toUpperCase() + said.slice(1) + '! Great job!');
 
       emitState('success', {
         reason: reason,
@@ -939,12 +1035,13 @@
         bestTranscript: transcript || bestOverall.transcript,
         matchedVia: via || bestOverall.via,
         target: target,
+        chosen: chosenTarget || target,
         vadTriggered: vadTriggeredAny
       });
     }
 
     async function handleMissAndEscalate(wasVoiceAttempt) {
-      if (settled || cancelled) return;
+      if (settled || cancelled || parentApproved) return;
       clearTimers();
       listening = false;
       stopRecognition();
@@ -967,6 +1064,7 @@
         trackAttempt(false, currentTryBest.score);
         emitDebug({ type: 'final-model', tryNumber: tryNumber });
         await speak(finalMsg);
+        if (parentApproved || cancelled || settled) return;
         finish({
           passed: true,
           reason: 'final-model',
@@ -1001,16 +1099,32 @@
       });
 
       await speak(feedback);
-      if (cancelled || settled) return;
+      if (cancelled || settled || parentApproved) return;
 
       tryNumber += 1;
       beginListeningTurn();
     }
 
     function handleRecognitionAlts(alts, isFinal) {
-      if (!listening || speakingAppAudio || cancelled || settled) return;
+      if (!listening || speakingAppAudio || cancelled || settled || parentApproved) return;
       var s = currentSettings();
       var threshold = getThresholdForTry(tryNumber, s);
+      var texts = alts.map(function (a) { return typeof a === 'string' ? a : String(a && a.transcript || ''); });
+      if (typeof params.routeRecognition === 'function') {
+        var route = params.routeRecognition(texts, isFinal);
+        if (route && route.wait) return;
+        if (route && typeof route.run === 'function') {
+          controller.cancel();
+          route.run();
+          return;
+        }
+        if (route && route.accept) {
+          var t0 = texts.filter(function (t) { return route.acceptTest ? route.acceptTest(t) : true; });
+          if (route.accept !== target) chosenTarget = route.accept;
+          handleMatch(1, t0[0] || texts[0], 'story-word', 'match');
+          return;
+        }
+      }
       var scored = scoreAttempt(alts, target, synonyms);
 
       emitDebug({
@@ -1055,7 +1169,7 @@
     }
 
     async function handleVadAttempt(info) {
-      if (!listening || speakingAppAudio || cancelled || settled) return;
+      if (!listening || speakingAppAudio || cancelled || settled || parentApproved) return;
       vadTriggeredAny = true;
       var s = currentSettings();
       var threshold = getThresholdForTry(tryNumber, s);
@@ -1101,7 +1215,7 @@
     }
 
     function beginListeningTurn() {
-      if (cancelled || settled) return;
+      if (cancelled || settled || parentApproved) return;
       clearTimers();
       currentTryBest = { score: 0, transcript: '', via: 'none' };
       listening = true;
@@ -1117,11 +1231,19 @@
 
       startRecognitionForTurn();
 
-      silenceTimer = setTimeout(function () {
+      if (params.openEnded) return;
+      var extended = 0;
+      var onSilence = function () {
         if (listening && !settled && !cancelled) {
+          if (params.storyMode && extended < 4000 && ((vad && vad.isSpeaking()) || vadGraceTimer)) {
+            extended += 400;
+            silenceTimer = setTimeout(onSilence, 400);
+            return;
+          }
           handleMissAndEscalate(false);
         }
-      }, s.silenceTimeoutMs || 6500);
+      };
+      silenceTimer = setTimeout(onSilence, s.silenceTimeoutMs || 6500);
     }
 
     var promise = new Promise(function (resolve) {
@@ -1159,6 +1281,13 @@
           vadTriggered: vadTriggeredAny
         });
       },
+      approve: function () {
+        if (settled || parentApproved) return;
+        if (params.storyMode && lastPhase === 'success') return;
+        parentApproved = true;
+        clearTimers();
+        handleMatch(1, bestOverall.transcript, 'parent', 'parent-approved');
+      },
       // Deterministic test hooks for headless Chrome & unit tests
       simulateRecognition: function (alternatives, isFinal) {
         handleRecognitionAlts(alternatives, isFinal !== false);
@@ -1187,7 +1316,11 @@
       if (useMic) {
         vad = createVadMonitor({
           getSettings: currentSettings,
-          onLevel: params.onVadLevel,
+          useUnlockedAudio: !!params.storyMode,
+          tolerateShouting: !!params.storyMode,
+          onLevel: function (l) {
+            if (!cancelled && !settled && typeof params.onVadLevel === 'function') params.onVadLevel(l);
+          },
           onAttempt: handleVadAttempt,
           onError: function (err) {
             emitDebug({ type: 'vad-error', error: String(err) });
@@ -1195,9 +1328,11 @@
         });
         var vadOk = await vad.start();
         emitDebug({ type: 'vad-init', ok: vadOk });
+        if (!cancelled && !settled && typeof params.onVadInit === 'function') params.onVadInit(vadOk);
       }
-      if (cancelled || settled) return;
-      await speak(promptText);
+      if (cancelled || settled || parentApproved) return;
+      if (!params.skipPrompt) await speak(promptText);
+      else if (useMic) await new Promise(function (r) { setTimeout(r, 200); });
       if (cancelled || settled) return;
       beginListeningTurn();
     })();
@@ -1243,6 +1378,7 @@
     setEnrollmentProvider: setEnrollmentProvider,
     getEnrollmentProvider: getEnrollmentProvider,
     createVadMonitor: createVadMonitor,
+    unlockAudio: unlockAudio,
     speakText: speakText,
     getCapabilities: getCapabilities,
     ask: ask

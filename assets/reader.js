@@ -5,6 +5,9 @@
   var BOOK = window.BOOK;
   if (!BOOK || !BOOK.pages || !BOOK.pages.length) { return; }
   var pages = BOOK.pages;
+  // Only What Can Momo Do? opts into the forgiving spoken-word ladder for now.
+  var MOMO = BOOK.id === 'what-can-momo-do' && !!window.RetryFlow;
+  var momo = null;
   // Branching book (choose-your-own-adventure): pages link with "next" (page id) and choice pages
   // carry "choice": [{ label, emoji, to, words: "regex alternatives" }, ...]. Only such books change behaviour.
   var BRANCH = pages.some(function (p) { return p.choice && p.choice.length; });
@@ -196,6 +199,8 @@
   // Narration of the current page finished, failed, or the page has none: listen again.
   function audioFinished(token) {
     if (token !== playToken) return;
+    // A looping video reports each wrap. Only the first one ends the narration.
+    if (MOMO && momo && videoNarrates(idx) && token === vidNarrToken && momo.ready && !audioPlaying) return;
     questionDoneIdx = narrIdx;
     if (BRANCH) setTimeout(updateChoiceUI, 0);
     var wasPlaying = audioPlaying;
@@ -203,10 +208,16 @@
     pausedForAudio = false;
     if (wasPlaying) { audioEndedAt = Date.now(); audioEndedIdx = idx; }
     updateListen();
+    if (MOMO) {
+      if (momo) momo.narrationDone();
+      scheduleRec(450);
+      return;
+    }
     if (mode === 'turn') scheduleRec(350);
   }
 
   function playPage() {
+    if (MOMO && momo) momo.narrationStart();
     stopAudio();
     var token = playToken;
     narrIdx = idx;
@@ -229,6 +240,7 @@
     playPageAudioOnly();
   }
   function playPageAudioOnly() {
+    if (MOMO && momo) momo.narrationStart();
     stopAudio();
     var token = playToken;
     var src = audioFor(idx);
@@ -528,6 +540,7 @@
     return !!(pages[idx].text && window.speechSynthesis && window.SpeechSynthesisUtterance);
   }
   function speakPage() {
+    if (MOMO && momo) momo.narrationStart();
     stopAudio();
     narrIdx = idx;
     var token = playToken;
@@ -802,7 +815,7 @@
   // ---------- speech recognition ----------
   var SR = null;
   try { SR = window.SpeechRecognition || window.webkitSpeechRecognition || null; } catch (e) { SR = null; }
-  var supported = !!SR && window.isSecureContext;
+  var supported = (!!SR || (MOMO && window.RetryFlow.getCapabilities().vad)) && window.isSecureContext;
   var rec = null;
   var recRunning = false;
   var recStarting = false;
@@ -848,6 +861,7 @@
 
   function updateListen() {
     var on = mode !== 'off' && started;
+    if (MOMO && momo && momo.renderListen()) return;
     listen.classList.toggle('show', !!on);
     listen.classList.toggle('always', mode === 'always');
     var reading = mode === 'turn' && (audioPlaying || pausedForAudio);
@@ -999,6 +1013,11 @@
 
   function startRec() {
     if (mode === 'off' || document.hidden) return;
+    if (MOMO && momo) {
+      var own = momo.start();
+      if (own) return;
+    }
+    if (!SR) return;
     if (mode === 'turn' && (pausedForAudio || audioPlaying)) return;
     if (resumeBtn && !resumeBtn.hidden) return;     // waiting for the user's tap
     // iOS: use a fresh instance for every session
@@ -1102,6 +1121,10 @@
   // Each reading starts with the mode chosen on its cover.
   function setMode(newMode) {
     if (!started) return;
+    if (MOMO && momo) {
+      window.RetryFlow.unlockAudio();
+      momo.cancel();
+    }
     var was = mode;
     mode = newMode;
     restartFails = 0;
@@ -1138,11 +1161,13 @@
 
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
+      if (MOMO && momo) momo.cancel();
       stopRec();
       if (spokenPage) stopAudio();
       if (vid && !vid.hidden) pauseVideoQuietly();
       if (audioPlaying && !player.paused) { pausedByHide = true; try { player.pause(); } catch (e) {} }
     } else {
+      if (MOMO && momo && mode !== 'off') scheduleRec(450);
       if (actx && actx.state !== 'running' && actx.resume) { try { actx.resume(); } catch (e) {} }
       if (vid && !vid.hidden && !(HOLD && holdPage(idx) && vid.ended)) { var vp = vid.play(); if (vp && vp.catch) vp.catch(function () {}); }
       if (HOLD && !document.hidden) maybeHoldContinue();
@@ -1228,6 +1253,357 @@
     document.body.classList.add('branchbook');
   }
 
+  // ---------- What Can Momo Do?: forgiving listener ----------
+  if (MOMO) {
+    momo = (function () {
+      var ctrl = null, ready = false, current = null;
+      var state = { phase: 'idle', tryNumber: 1, maxTries: 3 };
+      var history = [], results = [];
+      var smooth = 0, heardUntil = 0;
+      var box = document.createElement('div');
+      box.id = 'momoHear';
+      box.hidden = true;
+      box.innerHTML =
+        '<div class="mh-bunny" aria-hidden="true"><svg viewBox="0 0 100 110">' +
+        '<g class="mh-ears"><ellipse cx="35" cy="29" rx="12" ry="26" fill="#fffaf0" stroke="#9a6545" stroke-width="3" transform="rotate(-14 35 29)"/>' +
+        '<ellipse cx="35" cy="29" rx="5.5" ry="17" fill="#f4b8ad" transform="rotate(-14 35 29)"/>' +
+        '<ellipse cx="65" cy="29" rx="12" ry="26" fill="#fffaf0" stroke="#9a6545" stroke-width="3" transform="rotate(14 65 29)"/>' +
+        '<ellipse cx="65" cy="29" rx="5.5" ry="17" fill="#f4b8ad" transform="rotate(14 65 29)"/></g>' +
+        '<ellipse cx="50" cy="76" rx="35" ry="29" fill="#fffaf0" stroke="#9a6545" stroke-width="3"/>' +
+        '<circle cx="38" cy="73" r="4" fill="#493326"/><circle cx="62" cy="73" r="4" fill="#493326"/>' +
+        '<ellipse cx="29" cy="83" rx="6" ry="3.5" fill="#f4b8ad"/><ellipse cx="71" cy="83" rx="6" ry="3.5" fill="#f4b8ad"/>' +
+        '<path d="M47 81 Q50 84 53 81 M42 88 Q50 96 58 88" fill="none" stroke="#493326" stroke-width="2.6" stroke-linecap="round"/>' +
+        '</svg></div>' +
+        '<div class="mh-copy"><div class="mh-word" id="momoWord"></div>' +
+        '<div class="mh-status" id="momoStatus"></div>' +
+        '<div class="mh-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' +
+        '<div class="mh-tries" id="momoTries"></div></div>';
+      frame.appendChild(box);
+      var wordEl = box.querySelector('#momoWord'), statusEl = box.querySelector('#momoStatus');
+      var triesEl = box.querySelector('#momoTries');
+      var bars = box.querySelectorAll('.mh-meter i');
+
+      // Parent override: double-tap this small corner spot, or press Enter.
+      var corner = document.createElement('button');
+      corner.type = 'button';
+      corner.id = 'momoApprove';
+      corner.hidden = true;
+      corner.setAttribute('aria-label', 'Parent: accept as correct');
+      corner.title = 'Parent: double-tap here (or press Enter) if the child said it';
+      corner.textContent = '✓';
+      frame.appendChild(corner);
+      var lastTap = 0;
+      corner.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var now = Date.now();
+        if (now - lastTap < 800) { lastTap = 0; approve(); }
+        else lastTap = now;
+      });
+      ['touchstart', 'touchend'].forEach(function (name) {
+        corner.addEventListener(name, function (e) { e.stopPropagation(); }, { passive: true });
+      });
+
+      function targetVerb() {
+        for (var k = idx + 1; k < pages.length; k++) {
+          if (pages[k].verb) {
+            for (var j = 0; j < VERBS.length; j++) if (VERBS[j].page === k) return VERBS[j];
+          }
+        }
+        return null;
+      }
+      function formsFor(v) {
+        for (var j = 0; j < BOOK.verbs.length; j++) {
+          var d = BOOK.verbs[j];
+          if (d.verb === v.verb) return (d.forms || VERB_FORMS[v.verb] || v.verb).split('|');
+        }
+        return [v.verb];
+      }
+      function synonymsFor(v) {
+        return formsFor(v).filter(function (f) { return f !== v.verb; }).concat(v.zh ? [v.zh] : []);
+      }
+      function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+      function dropLegacy() {
+        clearTimeout(recTimer);
+        clearTimeout(startWatch);
+        dropRec();
+        recRunning = false;
+        recStarting = false;
+      }
+      function setLevel(n) {
+        smooth = Math.max(n, smooth * 0.55);
+        box.style.setProperty('--level', smooth.toFixed(3));
+        for (var i = 0; i < bars.length; i++) {
+          var threshold = (i + 0.5) / bars.length;
+          bars[i].classList.toggle('on', smooth >= threshold * 0.85);
+        }
+        var hearing = state.phase === 'listening' && (n > 0.12 || Date.now() < heardUntil);
+        if (n > 0.12 && state.phase === 'listening') heardUntil = Date.now() + 500;
+        box.classList.toggle('hearing', hearing);
+        if (state.phase === 'listening' && current) {
+          statusEl.textContent = hearing ? 'I hear you! 我聽到了！' : 'Listening… 請說';
+        }
+      }
+      function render() {
+        var showBox = !!(ctrl && mode !== 'off');
+        box.hidden = !showBox;
+        corner.hidden = !(started && mode !== 'off' && targetVerb());
+        if (!current || !showBox) return;
+        box.setAttribute('data-phase', state.phase);
+        var chosen = state.chosen || current.verb;
+        var v = verbByName(chosen) || current;
+        wordEl.innerHTML = '';
+        var en = document.createElement('strong');
+        en.textContent = cap(v.verb);
+        var zh = document.createElement('span');
+        zh.lang = 'zh-Hant';
+        zh.textContent = ' ' + v.zh;
+        wordEl.appendChild(en); wordEl.appendChild(zh);
+        if (state.phase === 'prompting') statusEl.textContent = 'Can you say ' + current.verb + '?';
+        else if (state.phase === 'listening') statusEl.textContent = 'Listening… 請說';
+        else if (state.phase === 'modeling') statusEl.textContent = 'Listen to me: ' + cap(current.verb) + '!';
+        else if (state.phase === 'final-model') statusEl.textContent = "Let's listen: " + cap(current.verb) + '!';
+        else if (state.phase === 'success') statusEl.textContent = state.reason === 'voice-attempt-pass' ? 'Great trying! 你做到了！' : 'Yes! Great job! 好棒！';
+        triesEl.textContent = 'Try ' + state.tryNumber + ' of ' + state.maxTries;
+        updateListen();
+      }
+      function cancel() {
+        var c = ctrl;
+        ctrl = null;
+        if (c) { try { c.cancel(); } catch (e) {} }
+        state = { phase: 'idle', tryNumber: 1, maxTries: 3 };
+        smooth = 0; heardUntil = 0;
+        box.hidden = true;
+        corner.hidden = !(started && mode !== 'off' && targetVerb());
+      }
+
+      function route(texts, isFinal, target) {
+        for (var i = 0; i < texts.length; i++) {
+          var text = String(texts[i] || '');
+          var c = classifyOne(text);
+          if (!c) {
+            for (var j = 0; j < VERBS.length; j++) {
+              // Single-character Chinese answers must be the whole answer to avoid accidental matches.
+              var zh = VERBS[j].zh;
+              var cleaned = window.RetryFlow.normalizeText(text);
+              if (zh && (cleaned === zh || (zh.length > 1 && cleaned.indexOf(zh) >= 0))) {
+                c = { cmd: 'verb:' + VERBS[j].verb, verb: VERBS[j].verb, word: zh };
+                break;
+              }
+            }
+          }
+          if (!c) continue;
+          if ((c.cmd === 'again' || c.cmd === 'home') && i > 0) continue;
+          if (c.cmd === 'again' || c.cmd === 'home') {
+            if (!isFinal) return { wait: true };
+          }
+          if (c.cmd.indexOf('verb:') === 0) {
+            var accepted = c.verb;
+            return {
+              accept: accepted,
+              acceptTest: function (t) {
+                var cl = classifyOne(t);
+                return !!cl && cl.verb === accepted;
+              }
+            };
+          }
+          var command = c.cmd;
+          return { run: function () { handleCommand(command); } };
+        }
+        return null;
+      }
+
+      function start() {
+        if (!ready || audioPlaying) {
+          // Keep the previous "always" behaviour during narration: the child or parent can
+          // still say another action or turn the page while the book is reading.
+          if (mode === 'always' && SR) {
+            if (ctrl) return true;
+            return false;
+          }
+          return true;
+        }
+        var target = targetVerb();
+        if (!target) {
+          // Last page: keep voice commands available, without starting another ladder.
+          corner.hidden = true;
+          return false;
+        }
+        if (ctrl) return true;
+        dropLegacy();
+        current = target;
+        var pageAtStart = idx;
+        var mine = null;
+        state = { phase: 'prompting', tryNumber: 1, maxTries: window.RetryFlow.loadSettings().maxTries };
+        mine = window.RetryFlow.ask({
+          target: target.verb,
+          synonyms: synonymsFor(target),
+          // The recorded narration says "Momo is jumping!", not the bare action word,
+          // so model the exact word with RetryFlow's slow English voice.
+          modelText: cap(target.verb) + '! ' + cap(target.verb) + '!',
+          promptText: 'Can you say ' + target.verb + '?',
+          storyMode: true,
+          routeRecognition: function (texts, isFinal) { return route(texts, isFinal, target); },
+          onState: function (st) {
+            if (mine && ctrl !== mine) return;
+            var chosen = st.phase === 'success' ? chosenFrom(st, target) : null;
+            state = Object.assign({}, st, { chosen: chosen });
+            history.push({ page: pageAtStart, phase: st.phase, tryNumber: st.tryNumber, threshold: st.threshold, target: target.verb, message: st.message });
+            if (history.length > 80) history.shift();
+            if (st.phase !== 'listening') { smooth = 0; setLevel(0); box.classList.remove('hearing'); }
+            if (mine) render();
+          },
+          onVadLevel: function (l) {
+            if (!mine || ctrl !== mine) return;
+            if (state.phase !== 'listening' || l.gated) { if (smooth) setLevel(0); return; }
+            var rms = Math.max(0, l.rms || 0);
+            // Logarithmic display: quiet voices are visible and shouts stay within range.
+            var n = 0;
+            if (rms > Math.max(0.008, l.noiseFloor * 1.35)) {
+              n = (20 * Math.log10(rms / 0.008)) / 36;
+              n = Math.max(0, Math.min(1, n));
+            }
+            setLevel(n);
+          },
+          onDebug: function (e) {
+            if (e.type === 'vad-attempt' || e.type === 'vad-init') {
+              vadEvents.push(e);
+              if (vadEvents.length > 80) vadEvents.shift();
+            }
+            if (DEBUG && (e.type === 'asr-error' || e.type === 'vad-error' || e.type === 'vad-init')) dbg('retry: ' + e.type + ' ' + (e.error || ''));
+          },
+          onRecognitionError: function (err, info) {
+            if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
+              if (!info.vadActive) {
+                setTimeout(function () { if (ctrl && ctrl === mine && mode !== 'off') micUnavailable(err === 'audio-capture'); }, 0);
+              } else {
+                showNote('Speech recognition is unavailable. Voice volume still works on the last try.', 5000);
+              }
+            }
+          },
+          onResult: function (res) {
+            if (ctrl !== mine) {
+              return;
+            }
+            ctrl = null;
+            results.push(res);
+            box.hidden = true;
+            corner.hidden = true;
+            if (!res.passed || idx !== pageAtStart || mode === 'off') { updateListen(); return; }
+            var v = verbByName(res.chosen || res.target) || target;
+            handleCommand('verb:' + v.verb);
+            if (res.reason === 'final-model') flashMsg(cap(v.verb) + '!\n' + v.zh);
+            else flashMsg('Yay! ' + cap(v.verb) + '!\n' + v.zh);
+            corner.hidden = !(mode !== 'off' && targetVerb());
+          }
+        });
+        ctrl = mine;
+        render();
+        return true;
+      }
+      var vadEvents = [];
+      function chosenFrom(st, target) {
+        if (!st.transcript || st.reason !== 'match') return target.verb;
+        var c = classifyOne(st.transcript);
+        if (c && c.verb) return c.verb;
+        for (var j = 0; j < VERBS.length; j++) {
+          if (VERBS[j].zh && window.RetryFlow.normalizeText(st.transcript).indexOf(VERBS[j].zh) >= 0) return VERBS[j].verb;
+        }
+        return target.verb;
+      }
+      function approve() {
+        if (!started) return;
+        var target = targetVerb();
+        if (!target) return;
+        if (ctrl) {
+          ctrl.approve();
+          return;
+        }
+        if (mode === 'off') {
+          handleCommand('verb:' + target.verb);
+          return;
+        }
+        // During narration: stop reading and count the next action as said.
+        dropLegacy();
+        stopAudio();
+        questionDoneIdx = idx;
+        ready = true;
+        start();
+        if (ctrl) ctrl.approve();
+      }
+
+      document.addEventListener('keydown', function (e) {
+        if (!started || e.key !== 'Enter') return;
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        var tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        // Let focused links and buttons keep their normal keyboard behaviour only when
+        // there is nothing to approve.
+        if (!targetVerb()) return;
+        e.preventDefault();
+        if (!e.repeat) approve();
+      });
+      window.addEventListener('pagehide', function () { cancel(); });
+
+      return {
+        get ready() { return ready; },
+        start: start,
+        cancel: function () { cancel(); },
+        approve: approve,
+        narrationStart: function () {
+          ready = false;
+          cancel();
+          // Always mode: continue offering voice commands during the new narration.
+          setTimeout(function () {
+            if (!ready && mode === 'always' && started && !document.hidden) scheduleRec(300);
+          }, 0);
+        },
+        narrationDone: function () {
+          ready = true;
+          if (mode !== 'off') dropLegacy();
+        },
+        renderListen: function () {
+          corner.hidden = !(started && mode !== 'off' && targetVerb());
+          if (!ctrl || mode === 'off') {
+            if (mode !== 'off' && started && (!ready || audioPlaying)) {
+              listen.classList.add('show');
+              listen.classList.toggle('always', mode === 'always');
+              listen.classList.add('reading');
+              listenText.textContent = 'Listening after the story… 讀完再說';
+              micBtn.classList.toggle('on', mode === 'turn');
+              micBtn.setAttribute('aria-pressed', String(mode === 'turn'));
+              micLabel.textContent = mode === 'turn' ? 'Voice on 語音開' : 'Voice 語音';
+              alwaysBtn.classList.toggle('on', mode === 'always');
+              alwaysBtn.setAttribute('aria-pressed', String(mode === 'always'));
+              alwaysBtn.classList.remove('waiting');
+              alwaysLabel.textContent = mode === 'always' ? 'Always listening\n一直聽' : 'Always 一直聽';
+              return true;
+            }
+            return false;
+          }
+          listen.classList.add('show');
+          listen.classList.toggle('always', mode === 'always');
+          listen.classList.remove('reading');
+          listenText.textContent = state.phase === 'listening'
+            ? 'Say “' + current.verb + '”, “next” or “back”'
+            : 'Say “' + current.verb + '”';
+          micBtn.classList.toggle('on', mode === 'turn');
+          micBtn.setAttribute('aria-pressed', String(mode === 'turn'));
+          micLabel.textContent = mode === 'turn' ? 'Voice on 語音開' : 'Voice 語音';
+          alwaysBtn.classList.toggle('on', mode === 'always');
+          alwaysBtn.setAttribute('aria-pressed', String(mode === 'always'));
+          alwaysBtn.classList.remove('waiting');
+          alwaysLabel.textContent = mode === 'always' ? 'Always listening\n一直聽' : 'Always 一直聽';
+          return true;
+        },
+        get controller() { return ctrl; },
+        get state() { return state; },
+        get history() { return history; },
+        get results() { return results; },
+        get vadEvents() { return vadEvents; }
+      };
+    })();
+  }
+
   // ---------- start ----------
   function startFullscreen() {
     // A synchronous permission failure or a late module load must leave
@@ -1240,6 +1616,7 @@
     started = true;
     startEl.classList.add('gone');
     unlockWebAudio();
+    if (MOMO && withMic) window.RetryFlow.unlockAudio();
     show(0);
     // Keep recognition inside the Start gesture, before native fullscreen.
     if (withMic && supported) setMode('always');
@@ -1295,6 +1672,7 @@
     history: function () { return hist.slice(); },
     questionDone: function () { return questionDoneIdx === idx; },
     pageId: function () { return pages[idx].id || String(idx); },
-    player: player
+    player: player,
+    get momo() { return momo; }
   };
 })();

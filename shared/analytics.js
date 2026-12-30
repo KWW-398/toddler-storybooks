@@ -29,7 +29,8 @@
     'miss-sunny-messy-clean'
   ];
   var SHELVES = ['home', 'all-books', 'miss-sunny', 'poli-vocabulary', 'talk-together', 'everyday-english', 'explore'];
-  var WORDS = ['banana', 'car', 'ball', 'hello', 'messy', 'clean'];
+  var WORDS = ['banana', 'car', 'ball', 'hello', 'messy', 'clean',
+    'jump', 'sit', 'eat', 'sleep', 'run', 'clap', 'wave', 'drink', 'hug', 'dance'];
 
   function oneOf(list) { return function (v) { return typeof v === 'string' && list.indexOf(v) >= 0; }; }
   function num(min, max, integer) {
