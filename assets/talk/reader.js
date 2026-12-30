@@ -6,9 +6,8 @@
  const speaker=$('speaker'),line=$('line'),actions=$('actions'),status=$('status'),mic=$('mic');
  const nav=document.querySelector('nav');
  let fullscreen;
- import('../fullscreen.js?v=2').then(ui=>{
-   fullscreen=ui.installFullscreen(nav);
-   if (started && status.disabled) fullscreen.start();
+ import('../fullscreen.js?v=3').then(ui=>{
+   fullscreen=ui.installFullscreen(nav,null,undefined,{picture:$('picture')});
  });
  let state={book,node:'start'},history=[],started=false,sound=true,now='',resumeMic=false;
  const ended=()=>!page(state).choices.length;
@@ -187,7 +186,6 @@ return ['duck','duckHi','bear','bearHi','come','end'].includes(n)?(n==='end'?'Du
  function restart() {state={book,node:'start'};history=[];show();}
  function begin(voice) {
    speech.unlock();started=true;show(voice);
-   if (fullscreen && status.disabled) fullscreen.start();
  }
  $('talk').onclick=()=>begin(true);$('tap').onclick=()=>begin(false);
  $('back').onclick=()=>{speech.unlock();back();};

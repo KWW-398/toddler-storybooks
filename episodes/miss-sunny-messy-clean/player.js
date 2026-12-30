@@ -483,18 +483,24 @@
   }
 
   // ---------- start ----------
-  function goFullscreen() {
-    const el = document.documentElement;
-    const fn = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (fn && !document.fullscreenElement) { try { const p = fn.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
-  }
+  const fullscreenBtn = $('fullscreenBtn');
+  let fullscreenReady = false;
+  import('../../assets/fullscreen.js?v=3').then(ui => {
+    ui.installFullscreen(null, null, () => {}, {
+      button: fullscreenBtn, surface: document.body, picture: stage, preserveSurface: true,
+      ignoreClick: e => !started || !!e.target.closest('#end, #listen, #heard, #missing')
+    });
+    fullscreenReady = true;
+    fullscreenBtn.hidden = !started;
+  }).catch(e => dbg('fullscreen unavailable: ' + e));
+
   function start() {
     if (started) return;
     started = true;
     if(window.StoryVoice)window.StoryVoice.unlock();
-    goFullscreen();
     primeMic();
     startEl.classList.add('gone');
+    fullscreenBtn.hidden = !fullscreenReady;
     runStep(0);
   }
   startBtn.addEventListener('click', start);
@@ -506,6 +512,7 @@
     const k = e.key;
     if (k === 'd' || k === 'D') { setDebug(!DEBUG); return; }
     if (!started) { if (CORRECT_KEYS.includes(k)) { e.preventDefault(); start(); } return; }
+    if (CORRECT_KEYS.includes(k) && e.target === fullscreenBtn && (k === ' ' || k === 'Spacebar' || k === 'Enter')) return;
     if (CORRECT_KEYS.includes(k)) {
       e.preventDefault();
       if (voiceFlow && cp) voiceFlow.approve();

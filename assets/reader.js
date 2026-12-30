@@ -76,14 +76,12 @@
   bar.appendChild(nextBtn);
 
   var fullscreen;
-  import('./fullscreen.js?v=2').then(function (ui) {
+  import('./fullscreen.js?v=3').then(function (ui) {
     fullscreen = ui.installFullscreen(bar, nextBtn, function () {
       fitPage();
       layoutVideo();
       layoutChoices();
-    });
-    // Start may have been tapped while the shared module was loading.
-    startFullscreen();
+    }, {picture: img});
   });
 
   // On a wide screen the page is height-limited. Only tuck the top controls
@@ -1718,12 +1716,6 @@
   }
 
   // ---------- start ----------
-  function startFullscreen() {
-    // A synchronous permission failure or a late module load must leave
-    // the microphone notice and manual controls visible.
-    if (started && fullscreen && !note.textContent && (!resumeBtn || resumeBtn.hidden)) fullscreen.start();
-  }
-
   function beginStory(withMic) {
     if (started) return;
     started = true;
@@ -1731,10 +1723,9 @@
     unlockWebAudio();
     if (MOMO && withMic) window.RetryFlow.unlockAudio();
     show(0);
-    // Keep recognition inside the Start gesture, before native fullscreen.
+    // Keep recognition inside the Start gesture.
     if (withMic && supported) setMode('always');
     else updateListen();
-    startFullscreen();
   }
 
   var startBtn = $('startBtn');

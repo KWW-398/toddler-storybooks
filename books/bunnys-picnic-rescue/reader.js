@@ -15,8 +15,8 @@
   const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
   let mode = 'story', draft = mode, pageIndex = 0, first = 0, last = 0;
   let active = false, enabled = false, paused = false, completed = false, answering = false;
-  let listening = false, phase = '', wasPaused = false, manualShow = false;
-  let generation = 0, timers = [], hideClock, noticeClock, speaking;
+  let listening = false, phase = '', wasPaused = false;
+  let generation = 0, timers = [], noticeClock, speaking;
   const current = () => data[mode][pageIndex];
   const auto = () => $('automatic').value === 'yes';
   const prefs = ['subtitles','narration','language','automatic','tune'];
@@ -127,10 +127,9 @@
     $('status').hidden = !text;
     if (text && ms) noticeClock = setTimeout(()=>$('status').hidden=true,ms);
   }
-  function controls(show=true) {
-    clearTimeout(hideClock);
-    $('reader').classList.toggle('visible',show);
-    if (show && !paused && !completed && !manualShow) hideClock=setTimeout(()=>controls(false),4000);
+  let fullscreenUI;
+  function controls() {
+    $('reader').classList.toggle('visible', !(fullscreenUI && fullscreenUI.isActive()));
   }
   function updateMic() {
     $('mic').setAttribute('aria-pressed',enabled);
@@ -411,7 +410,7 @@
   function settled(replied=false) {
     if (pageIndex===last) return finish();
     phase='between';
-    if (!auto()) {manualShow=true;controls();}
+    if (!auto()) controls();
     listen(()=>{
       if (auto()) later(()=>move(1),replied?1400:mode==='song'?1350:2400);
     });
@@ -424,7 +423,7 @@
     later(()=>{mic.stop();enabled=listening=false;updateMic();},15000);
   }
   function show(index,zhOnly=false,primeMic=false) {
-    hush();clearTurn();completed=manualShow=false;setPaused(false);
+    hush();clearTurn();completed=false;setPaused(false);
     $('finish').hidden=$('caps').hidden=true;notice('');updateMic();
     pageIndex=Math.max(first,Math.min(last,index));
     const p=current();
@@ -464,33 +463,38 @@
     if (paused) return show(pageIndex);
     hush();clearTurn();updateMic();setPaused(true);controls();notice('Paused · 暫停',1400);
   }
-  function fullscreen(toggle=false) {
-    const d=document,r=d.documentElement;
-    const isFull=d.fullscreenElement||d.webkitFullscreenElement;
-    try {
-      if (isFull && toggle) (d.exitFullscreen||d.webkitExitFullscreen)?.call(d)?.catch(()=>{});
-      else if (!isFull) (r.requestFullscreen||r.webkitRequestFullscreen)?.call(r)?.catch(()=>{});
-    } catch (_) {}
-  }
-  if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) $('full').hidden=true;
+  controls();
+  import('../../assets/fullscreen.js?v=3').then(ui => {
+    fullscreenUI = ui.installFullscreen(null, null, () => controls(), {
+      button: $('full'), surface: $('reader'), picture: $('art'), preserveSurface: true,
+      ignoreClick: e => {
+        if (completed || $('sheet').open || e.target.closest('#finish,#sheet')) return true;
+        if (answering && current().turn.friend && e.target === $('art')) {
+          const box=$('art').getBoundingClientRect();
+          const x=100*(e.clientX-box.left)/box.width, y=100*(e.clientY-box.top)/box.height;
+          return Object.values(faces[current().pic]).some(([l,t,w,h]) => x>=l && x<=l+w && y>=t && y<=t+h);
+        }
+        return false;
+      }
+    });
+  });
   function start(withMic) {
     active=true;enabled=withMic&&mic.supported;
     if(enabled&&window.StoryVoice)window.StoryVoice.unlock();
     unlockSound();
     document.body.classList.add('reading');
     $('welcome').hidden=true;$('reader').hidden=false;
-    fullscreen();
     show(first,false,enabled);
   }
   function stop() {
     hush();clearTurn();active=enabled=false;
-    clearTimeout(hideClock);notice('');updateMic();
+    notice('');updateMic();
   }
   function home() {stop();location.assign('../../');}
   function cover() {
     if(window.Analytics)window.Analytics.close();
     stop();
-    if (document.fullscreenElement||document.webkitFullscreenElement) fullscreen(true);
+    if (fullscreenUI) fullscreenUI.showControls();
     document.body.classList.remove('reading');
     $('welcome').hidden=false;$('reader').hidden=true;
     selectMode(mode);
@@ -590,13 +594,10 @@
   bind('next',()=>move(1));bind('back',()=>move(-1));
   bind('repeat',()=>show(pageIndex));bind('restart',()=>show(first));
   bind('translate',()=>show(pageIndex,true));
-  bind('full',()=>fullscreen(true));
   bind('reply target',e=>{e.stopPropagation();answer();});
   $('reader').onclick=e=>{
     if (e.target.closest('button')) return;
-    if (answering && current().turn.friend && e.target===$('art') && otherAnimal(e)) return;
-    if (manualShow) manualShow=false;
-    controls(paused || !$('reader').classList.contains('visible'));
+    if (answering && current().turn.friend && e.target===$('art')) otherAnimal(e);
   };
   let origin=null;
   $('stage').addEventListener('touchstart',e=>{origin=e.touches.length===1?e.touches[0]:null;},{passive:true});
@@ -612,7 +613,7 @@
   document.addEventListener('keydown',e=>{
     if (!active||$('sheet').open||e.altKey||e.ctrlKey||e.metaKey) return;
     const handler={ArrowLeft:()=>move(-1),ArrowRight:()=>move(1),Home:home,
-      r:()=>show(pageIndex),Escape:()=>controls(),Tab:()=>controls(),' ':pauseToggle}[e.key];
+      r:()=>show(pageIndex),Escape:()=>{if(fullscreenUI)fullscreenUI.showControls();},Tab:()=>controls(),' ':pauseToggle}[e.key];
     if (typeof handler!=='function'||(e.key===' '&&e.target.closest('button'))) return;
     if (e.key!=='Tab')e.preventDefault();
     handler();

@@ -12,18 +12,16 @@
   const mandarin = () => language.value === 'zh-TW';
   let reading = false, listening = false, ready = false, ended = false;
   let page = 0, answered = false, turn = 0, resumeAfterPicker = false;
-  let toolbarTimer, noteTimer, micTimer, restartWithMic = false;
+  let noteTimer, micTimer, restartWithMic = false;
   const root = document.documentElement;
-  const full = () => document.fullscreenElement || document.webkitFullscreenElement;
-  const expand = root.requestFullscreen || root.webkitRequestFullscreen;
-  function fullscreen(enter) {
-    if (!!full() === enter) return;
-    try {
-      const result = enter ? expand?.call(root) :
-        (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
-      result?.catch(() => {});
-    } catch (_) { /* The reader also fills the viewport without fullscreen. */ }
-  }
+  let fullscreenUI;
+  reader.classList.add('tools');
+  import('../../assets/fullscreen.js?v=3').then(ui => {
+    fullscreenUI = ui.installFullscreen(null, null, () => tools(), {
+      button: byId('full'), surface: reader, picture: scene, preserveSurface: true,
+      ignoreClick: e => swiped || ended || picker.open || !!e.target.closest('#end')
+    });
+  });
   function saveSettings() {
     try {
       localStorage.setItem('woodland.reader', JSON.stringify({zh: chinese.checked, lang: language.value}));
@@ -41,8 +39,8 @@
   function guidance() {
     if (!mic?.supported) return;
     byId('guidance').innerHTML = mandarin()
-      ? '請家長朗讀。說 <b>「下一頁」</b> 即可翻頁，或輕點圖片叫出按鈕。'
-      : 'You read aloud. Say <b>“next”</b> to turn the page, or tap the picture for controls.';
+      ? '請家長朗讀。說 <b>「下一頁」</b> 即可翻頁。'
+      : 'You read aloud. Say <b>“next”</b> to turn the page. Use the full-screen button to enlarge the picture.';
   }
   language.onchange = () => { saveSettings(); guidance(); if (window.Analytics) window.Analytics.track('settings_change', { key: 'language', value: language.value }); };
   guidance();
@@ -70,22 +68,17 @@
     another.querySelector('span').textContent = 'First story · With narration';
     another.querySelector('strong').textContent = 'Bunny’s Picnic Rescue';
   }
-  byId('full').hidden = !expand;
   if (!mic?.supported) {
     byId('start').hidden = true;
     byId('mic').hidden = true;
     byId('noMic').classList.add('primary');
     language.parentElement.hidden = true;
-    document.querySelector('.blurb').textContent = 'Read aloud. Tap an answer or tap the picture for page controls.';
+    document.querySelector('.blurb').textContent = 'Read aloud and tap an answer.';
     show('privacy', 'Speech recognition is unavailable in this browser. You can still read every page by touch. 目前可點選操作。');
   }
 
-  function tools(visible = true) {
-    clearTimeout(toolbarTimer);
-    reader.classList.toggle('tools', visible);
-    if (visible) toolbarTimer = setTimeout(() => {
-      if (!reader.querySelector('.controls :focus-visible')) tools(false);
-    }, 4200);
+  function tools() {
+    reader.classList.toggle('tools', !(fullscreenUI && fullscreenUI.isActive()));
   }
   function notice(text) {
     clearTimeout(noteTimer);
@@ -205,7 +198,6 @@
       restartWithMic = listening;
       byId('restart').querySelector('use').setAttribute('href', listening ? '#i-mic' : '#i-again');
       stop();
-      tools(false);
       ended = true;
       if (window.Analytics) window.Analytics.complete();
       byId('end').hidden = false;
@@ -250,10 +242,9 @@
       byId('cover').hidden = true;
       reader.hidden = false;
       document.body.classList.add('reading');
-      fullscreen(true);
     }
     notice('');
-    tools(false);
+    tools();
     render(0);
     if (withMic) listen();
     else { stop(); tools(); }
@@ -269,7 +260,7 @@
     reading = false;
     stop();
     picker.close();
-    fullscreen(false);
+    if (fullscreenUI) fullscreenUI.showControls();
     reader.hidden = true;
     byId('cover').hidden = false;
     document.body.classList.remove('reading');
@@ -308,7 +299,6 @@
   byId('pages').onclick = choosePage;
   byId('close').onclick = () => picker.close();
   byId('toCover').onclick = cover;
-  byId('full').onclick = () => { fullscreen(!full()); tools(); };
   byId('zh').onclick = () => { chinese.checked = !chinese.checked; chinese.onchange(); tools(); };
   byId('mic').onclick = () => { notice(''); if (listening) stop(); else listen(); tools(); if (window.Analytics) window.Analytics.track('settings_change', { key: 'listening', value: listening ? 'on' : 'off' }); };
 
@@ -328,12 +318,13 @@
       move(dx < 0 ? 1 : -1);
     }
   });
-  reader.addEventListener('click', e => {
-    if (!swiped && !ended && !e.target.closest('button, a, #end')) tools(!reader.classList.contains('tools'));
-  });
   document.addEventListener('keydown', e => {
     if (!reading || picker.open || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key === 'Escape') { cover(); return; }
+    if (e.key === 'Escape') {
+      if (fullscreenUI && fullscreenUI.isActive()) fullscreenUI.showControls();
+      else cover();
+      return;
+    }
     if (ended) return;
     if (e.key === 'ArrowRight') move(1);
     if (e.key === 'ArrowLeft') move(-1);

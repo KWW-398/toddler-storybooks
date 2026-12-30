@@ -10,13 +10,13 @@ Plain HTML, CSS and JavaScript, no build step.
 
 ## Using a book
 
-Tap **▶ Start 開始** to open a page-turning story full-screen with **Always listening 一直聽**. Allow microphone access if prompted. Your browser may process speech online. Choose **No mic 不開麥克風** to start without voice control. Browsers without speech recognition offer a single Start button.
+Tap **▶ Start 開始** to open a page-turning story with **Always listening 一直聽**. Allow microphone access if prompted. Your browser may process speech online. Choose **No mic 不開麥克風** to start without voice control. Browsers without speech recognition offer a single Start button.
 
 Say **“next”**, **“next page”**, or **“forward”** to go forward. Say **“back”**, **“go back”**, or **“previous page”** to go back. You can also swipe or use the arrow keys. Narrated pages play automatically.
 
 Say **“again”** to replay the current page without changing your place, or **“home”** to stop playback and listening and return to the bookshelf. Say either word by itself. If the narrator says the same word on that page, wait a second after the narration ends. For pages with text but no recording, “again” uses the device’s English voice when available. Image-only parent notes have no narration.
 
-Tap the picture to show controls for four seconds. Tap **Always listening** to turn the microphone off, or **Voice 語音** to listen only after narration. **Again** replays the page. **Mama 媽媽** and **Papa 爸爸** switch narrators where available.
+Stories open in the normal view with controls visible. Use the full-screen button to enter full screen. Tap the middle of the picture, use the same button, or press Escape to leave full screen; the view changes only when you choose. Tap **Always listening** to turn the microphone off, or **Voice 語音** to listen only after narration. **Again** replays the page. **Mama 媽媽** and **Papa 爸爸** switch narrators where available.
 
 Use landscape orientation. You can also add the bookshelf to the home screen on your iPad or Android device.
 
