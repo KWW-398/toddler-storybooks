@@ -271,7 +271,7 @@ async def main():
             await pg.keyboard.press("ArrowRight")
             await pg.keyboard.press("Enter")
             await at(pg,2,30000)
-            check("override works on iOS path",await video(pg)=="video/sit.mp4")
+            check("override works on iOS path",await video(pg)=="video/sit.mp4?v=momo-sit2")
             await finish(b,pg,"iOS mic fallback")
 
         async def nomice():
@@ -373,8 +373,70 @@ async def main():
             check("all 11 buttons fit a landscape phone",fits)
             await finish(b,pg,"turn on phone")
 
+        async def sit():
+            ver="?v=momo-sit2"
+            b,pg=await session(timeout=15000,viewport={"width":1440,"height":1100})
+            await listening(pg)
+            btn=pg.locator('[data-verb="sit"]')
+            check("sit button is visible with Chinese label",await btn.is_visible() and "坐下來" in await btn.inner_text())
+            utterances=[]
+            for c in ["sit","sit down","sitting","sitting down"]:
+                utterances.extend([c,"bunny "+c])
+            utterances.extend(["坐","坐下來"])
+            for k,u in enumerate(utterances):
+                start="jump" if k%2==0 else "dance"
+                await pg.locator('[data-verb="'+start+'"]').evaluate("e=>e.click()")
+                await at(pg,1 if start=="jump" else 10)
+                await listening(pg)
+                await pg.wait_for_function("() => __recs.some(r=>r.active&&r.onresult)")
+                check("recognizer hears "+u,await pg.evaluate("u=>__say(u)",u))
+                await at(pg,2)
+                check("voice '"+u+"' jumps to page 2",await video(pg)=="video/sit.mp4"+ver)
+            await pg.wait_for_function("""() => {const i=document.getElementById('pageImg');
+              return i.complete && i.naturalWidth>0 && i.getAttribute('src')==='img/page02.webp?v=momo-sit2';}""")
+            d=await pg.evaluate("""() => {
+              const i=document.getElementById('pageImg'), v=document.getElementById('pageVideo');
+              const a=i.getBoundingClientRect(), b=v.getBoundingClientRect();
+              return {w:i.naturalWidth,h:i.naturalHeight,text:BOOK.pages[2].text,
+                muted:v.muted,voice:__reader.voice,
+                vw:v.videoWidth,vh:v.videoHeight,duration:v.duration,
+                active:document.querySelector('[data-verb="sit"]').classList.contains('on'),
+                videoBottom:b.bottom,bandTop:a.top+a.height*1080/1410,error:v.error&&v.error.code,
+                pixels:(()=>{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;
+                  c.getContext('2d').drawImage(i,0,0);return c.toDataURL('image/png').split(',')[1];})()};
+            }""")
+            import base64, io
+            from PIL import Image, ImageChops
+            shown=Image.open(io.BytesIO(base64.b64decode(d.pop("pixels")))).convert("RGB")
+            if not os.environ.get("BASE_URL"):
+                expected_img=Image.open(os.path.join(ROOT,"books/what-can-momo-do/img/page02.webp")).convert("RGB")
+                check("page 2 displays the rebuilt picture",shown.size==expected_img.size and ImageChops.difference(shown,expected_img).getbbox() is None)
+            check("page 2 uses the new English caption",d["w"]==1400 and d["h"]==1028 and d["text"]=="The bunny is sitting down.",d)
+            check("page 2 video stays above the bilingual text band",abs(d["videoBottom"]-d["bandTop"])<3,d)
+            check("new sit video plays with the Grok voice",d["voice"]=="grok" and not d["muted"] and not d["error"] and d["vw"]==1280 and d["vh"]==704,d)
+            check("sit button is highlighted",d["active"],d)
+            for g in ["female","male"]:
+                await pg.locator('[data-voice="'+g+'"]').evaluate("e=>e.click()")
+                await pg.wait_for_function("""a => {const p=__reader.player;
+                  return (p.currentSrc||p.src).includes('audio/'+a[0]+'/page02.mp3'+a[1]) && p.currentTime>0;}""",arg=[g,ver],timeout=10000)
+                check(g+" narration plays on page 2",await pg.evaluate("document.getElementById('pageVideo').muted"))
+            await pg.locator('[data-voice="grok"]').evaluate("e=>e.click()")
+            check("switching back restores Grok voice for sitting",await video(pg)=="video/sit.mp4"+ver)
+            await finish(b,pg,"sit")
+
+            b,pg=await session(mic=False,viewport={"width":1440,"height":1100})
+            await pg.locator('[data-verb="sit"]').click()
+            await at(pg,2)
+            check("sit button works without microphone",await video(pg)=="video/sit.mp4"+ver)
+            await pg.wait_for_function("""() => {const i=document.getElementById('pageImg');return i.complete&&i.naturalWidth>0;}""")
+            await pg.wait_for_timeout(1700)
+            await pg.screenshot(path=os.environ.get("SIT_SCREENSHOT",os.path.join(TMP,"page02-desktop.png")))
+            check("sit video still plays for desktop screenshot",await pg.evaluate("""() => {
+              const v=document.getElementById('pageVideo');return !v.paused&&!v.hidden&&v.readyState>=2;}"""))
+            await finish(b,pg,"sit without microphone")
+
         try:
-            for name,fn in [("correct",correct),("shout",shout),("recognized",shout_recognized),("silence",silence),("override",override),("ios",ios),("nomics",nomice),("turn",turn)]:
+            for name,fn in [("correct",correct),("shout",shout),("recognized",shout_recognized),("silence",silence),("override",override),("ios",ios),("nomics",nomice),("turn",turn),("sit",sit)]:
                 if os.environ.get("ONLY") and os.environ["ONLY"] not in name: continue
                 try:
                     await fn()

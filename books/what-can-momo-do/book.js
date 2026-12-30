@@ -7,7 +7,7 @@ window.BOOK = {
   pages: [
     { text: "What can Momo do? Say a word, and Momo will do it!", image: "img/page00.webp", audio: { female: "audio/female/page00.mp3", male: "audio/male/page00.mp3" } },
     { verb: "jump", video: "video/jump.mp4", text: "Momo is jumping!", image: "img/page01.webp", audio: { female: "audio/female/page01.mp3", male: "audio/male/page01.mp3" } },
-    { verb: "sit", video: "video/sit.mp4", text: "Momo is sitting down.", image: "img/page02.webp", audio: { female: "audio/female/page02.mp3", male: "audio/male/page02.mp3" } },
+    { verb: "sit", video: "video/sit.mp4?v=momo-sit2", text: "The bunny is sitting down.", image: "img/page02.webp?v=momo-sit2", audio: { female: "audio/female/page02.mp3?v=momo-sit2", male: "audio/male/page02.mp3?v=momo-sit2" } },
     { verb: "eat", video: "video/eat.mp4", text: "Momo is eating.", image: "img/page03.webp", audio: { female: "audio/female/page03.mp3", male: "audio/male/page03.mp3" } },
     { verb: "sleep", video: "video/sleep.mp4", text: "Momo is sleeping.", image: "img/page04.webp", audio: { female: "audio/female/page04.mp3", male: "audio/male/page04.mp3" } },
     { verb: "run", video: "video/run.mp4", text: "Momo is running.", image: "img/page05.webp", audio: { female: "audio/female/page05.mp3", male: "audio/male/page05.mp3" } },
@@ -20,7 +20,7 @@ window.BOOK = {
   ],
   verbs: [
     { verb: "jump", page: 1, zh: "跳" },
-    { verb: "sit", page: 2, zh: "坐" },
+    { verb: "sit", page: 2, zh: "坐下來" },
     { verb: "eat", page: 3, zh: "吃" },
     { verb: "sleep", page: 4, zh: "睡覺" },
     { verb: "run", page: 5, zh: "跑" },
