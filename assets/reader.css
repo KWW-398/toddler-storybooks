@@ -246,3 +246,21 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 .picture-mode #pageImg { width: var(--full-width, auto); border-radius: 0; box-shadow: none; }
 .picture-mode #pageVideo { border-radius: 0 !important; }
 .picture-mode :is(#topbar, #bottombar, #verbBar, #choiceBar, #resumeBtn, #debug, #rotate) { display: none; }
+
+/* ElevenLabs narration switch (only books with ElevenLabs mp3s) */
+#narrationSwitch { display: flex; align-items: center; gap: 2px; background: #e3eefb; border: 2px solid #7aa7dd; border-radius: 999px; padding: 2px 4px 2px 10px; }
+#narrationSwitch .nlabel { font-weight: 700; font-size: clamp(13px, 1.6vw, 17px); color: #2d4f7c; margin-right: 4px; white-space: nowrap; }
+#narrationSwitch .nbtn { background: transparent; border: 0; border-radius: 999px; padding: 7px 12px; font-weight: 700; font-size: clamp(13px, 1.7vw, 17px); white-space: nowrap; cursor: pointer; color: #2d4f7c; }
+#narrationSwitch .nbtn.on { background: #2f6fbf; color: #fff; box-shadow: 0 2px 5px rgba(30,60,110,.25); }
+#voices.overridden > .vbtn { opacity: .55; }
+#voices #narrationSwitch { margin-left: 6px; }
+.wide #voices #narrationSwitch { flex-direction: column; border-radius: 18px; padding: 4px 2px; margin: 8px 0 0; }
+.wide #narrationSwitch .nbtn { min-height: 40px; padding: 4px; border-radius: 14px; white-space: normal; font-size: 12px; line-height: 1.15; }
+@media (max-width: 900px) { #narrationSwitch { padding-left: 6px; } #narrationSwitch .nbtn { padding: 6px 8px; } }
+/* Short wide screens (phones in landscape): keep the side column above the word buttons. */
+@media (max-height: 480px) {
+  .wide #voices:has(#narrationSwitch) .vbtn { min-height: 32px; padding-block: 2px; }
+  .wide #voices #narrationSwitch { margin-top: 4px; padding-block: 2px; gap: 1px; }
+  .wide #narrationSwitch .nbtn { min-height: 26px; padding-block: 1px; }
+  .wide #narrationSwitch .nlabel { font-size: 12px; }
+}

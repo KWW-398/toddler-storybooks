@@ -44,6 +44,14 @@
   var questionDoneIdx = -1;    // page whose narration has finished (question spoken)
   var CHOICE_TAIL_MS = 1500;   // recognizer may deliver the end of the narration just after it stopped
   var voice = 'female';      // Mama by default (video book: Grok Imagine voice, set below)
+  // ElevenLabs narration option (books whose pages carry audio.eleven). "Original" is whatever the
+  // book's own voice buttons select (Grok Imagine voice, Mama, Papa); "ElevenLabs" plays the
+  // ElevenLabs mp3 instead. The choice is remembered in localStorage and shared by both books.
+  var HAS_ELEVEN = pages.some(function (p) { return p.audio && p.audio.eleven; });
+  var ELEVEN_KEY = 'storybooks.narrationSource';
+  var elevenOn = false;
+  if (HAS_ELEVEN) { try { elevenOn = localStorage.getItem(ELEVEN_KEY) === 'elevenlabs'; } catch (e) {} }
+  function elevenFor(i) { var a = pages[i] && pages[i].audio; return elevenOn && a && a.eleven ? a.eleven : null; }
   var started = false;
   var audioPlaying = false;  // page narration is playing (or about to play)
   var playToken = 0;         // increments on every stop/play so stale events are ignored
@@ -166,6 +174,7 @@
   function audioFor(i) {
     var a = pages[i].audio;
     if (!a) return null;
+    if (elevenFor(i)) return a.eleven;
     if (voice === 'grok') return a.female || a.male || null;
     return a[voice] || a.female || a.male || null;
   }
@@ -288,6 +297,7 @@
   // Grok voice chosen and this page has a usable video: the video's own voice is the narration.
   function grokNarrates(i) {
     var src = videoSrcFor(i);
+    if (elevenFor(i)) return false;          // ElevenLabs narration: the video plays muted
     return voice === 'grok' && !!src && !vidFailed[src] && !vidAudioMissing[src];
   }
   // ...and the <video> element itself may carry the sound (not on iOS, where Web Audio plays it).
@@ -587,11 +597,61 @@
   if (!HAS_RECORDED) {
     Array.prototype.forEach.call(document.querySelectorAll('.vbtn[data-voice="female"], .vbtn[data-voice="male"]'), function (x) { x.hidden = true; x.style.display = 'none'; });
   }
+  // ElevenLabs option: a clear "Voice: Original | ElevenLabs" switch in the top bar
+  var elevenBox = null;
+  if (HAS_ELEVEN) {
+    elevenBox = document.createElement('div');
+    elevenBox.id = 'narrationSwitch';
+    elevenBox.setAttribute('role', 'group');
+    elevenBox.setAttribute('aria-label', 'Narration voice 旁白聲音');
+    var lab = document.createElement('span');
+    lab.className = 'nlabel'; lab.textContent = 'Voice:';
+    elevenBox.appendChild(lab);
+    [['original', HAS_VIDEO ? 'Original (Grok)' : 'Original'], ['elevenlabs', 'ElevenLabs']].forEach(function (o) {
+      var b = document.createElement('button');
+      b.className = 'nbtn'; b.type = 'button'; b.setAttribute('data-narration', o[0]);
+      b.textContent = o[1];
+      b.addEventListener('click', function () { setEleven(o[0] === 'elevenlabs', true); });
+      elevenBox.appendChild(b);
+    });
+    var vbox2 = $('voices');
+    // inside the voice group, so it follows the voice buttons in every layout (top bar, or the
+    // side column on wide screens) instead of landing in an unplaced grid cell
+    vbox2.appendChild(elevenBox);
+  }
+  function markEleven() {
+    if (!elevenBox) return;
+    Array.prototype.forEach.call(elevenBox.querySelectorAll('.nbtn'), function (x) {
+      var on = (x.getAttribute('data-narration') === 'elevenlabs') === elevenOn;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var vb0 = $('voices');
+    if (vb0) vb0.classList.toggle('overridden', elevenOn);
+  }
+  function setEleven(on, replay) {
+    elevenOn = !!on;
+    try { localStorage.setItem(ELEVEN_KEY, elevenOn ? 'elevenlabs' : 'original'); } catch (e) {}
+    markEleven();
+    dbg('narration -> ' + (elevenOn ? 'elevenlabs' : 'original'));
+    if (replay && started) { playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); }
+  }
+  markEleven();
+  // another tab/book changed the choice: follow it
+  window.addEventListener('storage', function (e) {
+    if (HAS_ELEVEN && e.key === ELEVEN_KEY) setEleven(e.newValue === 'elevenlabs', true);
+  });
+
   // voice switch (Grok / Mama / Papa) re-reads the current page
   Array.prototype.forEach.call(document.querySelectorAll('.vbtn'), function (b) {
     b.addEventListener('click', function () {
       voice = b.getAttribute('data-voice');
       markVoice();
+      if (HAS_ELEVEN && elevenOn) {
+        elevenOn = false;
+        try { localStorage.setItem(ELEVEN_KEY, 'original'); } catch (e) {}
+        markEleven();
+      }
       dbg('voice -> ' + voice);
       if (started) { playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); }
     });
@@ -1216,6 +1276,8 @@
   window.__reader = {
     get index() { return idx; },
     get voice() { return voice; },
+    get narrationSource() { return elevenFor(idx) ? 'elevenlabs' : 'original'; },
+    narrationSrc: function () { return audioFor(idx); },
     get voiceOn() { return mode === 'turn'; },
     get mode() { return mode; },
     get listening() { return recRunning; },
