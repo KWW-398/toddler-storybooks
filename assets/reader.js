@@ -1310,9 +1310,10 @@
         '</svg></div>' +
         '<div class="mh-copy"><div class="mh-word" id="momoWord"></div>' +
         '<div class="mh-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' +
-        '</div>';
+        '<div class="mh-tries" id="momoTries"></div></div>';
       frame.appendChild(box);
       var wordEl = box.querySelector('#momoWord');
+      var triesEl = box.querySelector('#momoTries');
       var bars = box.querySelectorAll('.mh-meter i');
 
       // Parent override: double-tap this small corner spot, or press Enter.
@@ -1383,6 +1384,7 @@
         wordEl.textContent = state.phase === 'success'
           ? (state.reason === 'voice-attempt-pass' ? 'Great trying!' : 'Yes! Great job!')
           : question(current);
+        triesEl.textContent = 'Try ' + state.tryNumber + ' of ' + state.maxTries;
         updateListen();
       }
       function cancel() {
