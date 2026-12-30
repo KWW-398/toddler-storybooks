@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Word Garden · 我的單字花園</title>
+<link rel="icon" href="../../favicon.png">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<meta name="theme-color" content="#fff8e8">
+<link rel="stylesheet" href="garden.css?v=1">
+</head>
+<body>
+<div class="wrap">
+  <nav aria-label="Navigation">
+    <a class="back" href="../../">← Bookshelf <span lang="zh-Hant">回書架</span></a>
+    <span class="labs-tag">Labs</span>
+  </nav>
+  <header>
+    <h1>My Word Garden <span aria-hidden="true">🌷</span></h1>
+    <p class="subtitle" id="subtitle">Every word you say grows a flower! <span lang="zh-Hant">小朋友每說出一個單字，就會種下一朵花！</span></p>
+  </header>
+  <div id="demo" class="demo" hidden>
+    <span>Demo garden · <span lang="zh-Hant">示範花園，不會影響你的紀錄</span></span>
+    <a href="./">My garden · <span lang="zh-Hant">我的花園</span></a>
+  </div>
+
+  <main>
+    <section class="garden" id="garden" aria-label="Word garden">
+      <div class="scenery" aria-hidden="true">
+        <div class="sun">
+          <svg viewBox="0 0 120 120">
+            <g class="rays" stroke="#ffe17d" stroke-width="7" stroke-linecap="round">
+              <path d="M60 5v13M60 102v13M5 60h13M102 60h13M21 21l10 10M89 89l10 10M21 99l10-10M89 31l10-10"/>
+            </g>
+            <circle cx="60" cy="60" r="31" fill="#ffd95e"/>
+            <circle cx="50" cy="55" r="3.2" fill="#81532d"/><circle cx="70" cy="55" r="3.2" fill="#81532d"/>
+            <path d="M49 65q11 13 22 0" fill="none" stroke="#81532d" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="42" cy="65" r="5" fill="#ffb86b"/><circle cx="78" cy="65" r="5" fill="#ffb86b"/>
+          </svg>
+        </div>
+        <div class="cloud c1"></div><div class="cloud c2"></div>
+        <svg class="hills" viewBox="0 0 1200 220" preserveAspectRatio="none">
+          <path d="M0 110Q180 0 390 90T800 70T1200 65V220H0Z" fill="#c6e7a0"/>
+          <path d="M0 160Q260 65 560 140T1200 125V220H0Z" fill="#a8d984"/>
+        </svg>
+        <div class="butterfly b1"><svg viewBox="0 0 50 40"><g class="wings"><ellipse cx="14" cy="13" rx="12" ry="11" fill="#fff4c5"/><ellipse cx="36" cy="13" rx="12" ry="11" fill="#fff4c5"/><ellipse cx="17" cy="28" rx="8" ry="8" fill="#ffd0db"/><ellipse cx="33" cy="28" rx="8" ry="8" fill="#ffd0db"/></g><path d="M25 7v27" stroke="#704e39" stroke-width="3" stroke-linecap="round"/></svg></div>
+        <div class="butterfly b2"><svg viewBox="0 0 50 40"><g class="wings"><ellipse cx="14" cy="13" rx="12" ry="11" fill="#f6c4ed"/><ellipse cx="36" cy="13" rx="12" ry="11" fill="#f6c4ed"/><ellipse cx="17" cy="28" rx="8" ry="8" fill="#e9a5df"/><ellipse cx="33" cy="28" rx="8" ry="8" fill="#e9a5df"/></g><path d="M25 7v27" stroke="#704e39" stroke-width="3" stroke-linecap="round"/></svg></div>
+        <div class="bunny">
+          <svg viewBox="0 0 110 120">
+            <ellipse cx="55" cy="113" rx="36" ry="5" fill="#548c3e" opacity=".25"/>
+            <g class="ears"><ellipse cx="39" cy="29" rx="11" ry="26" fill="#fff9ed" transform="rotate(-12 39 29)"/><ellipse cx="66" cy="28" rx="11" ry="26" fill="#fff9ed" transform="rotate(12 66 28)"/><ellipse cx="39" cy="29" rx="5" ry="17" fill="#f7c7c7" transform="rotate(-12 39 29)"/><ellipse cx="66" cy="28" rx="5" ry="17" fill="#f7c7c7" transform="rotate(12 66 28)"/></g>
+            <ellipse cx="54" cy="91" rx="27" ry="22" fill="#fff9ed"/>
+            <ellipse cx="53" cy="65" rx="30" ry="25" fill="#fff9ed"/>
+            <circle cx="43" cy="62" r="3" fill="#503427"/><circle cx="64" cy="62" r="3" fill="#503427"/>
+            <ellipse cx="35" cy="71" rx="6" ry="3.5" fill="#f6c1b8"/><ellipse cx="72" cy="71" rx="6" ry="3.5" fill="#f6c1b8"/>
+            <path d="M50 69h7l-3.5 4z" fill="#b87562"/>
+            <path d="M53.5 73q-5 7-9 1m9-1q5 7 9 1" fill="none" stroke="#503427" stroke-width="2" stroke-linecap="round"/>
+            <ellipse cx="39" cy="109" rx="14" ry="6" fill="#fff9ed"/><ellipse cx="68" cy="109" rx="14" ry="6" fill="#fff9ed"/>
+          </svg>
+        </div>
+      </div>
+      <div id="garden-intro" class="garden-intro"></div>
+      <div id="plants" class="plants"></div>
+      <nav id="pager" class="pager" aria-label="Garden beds" hidden>
+        <button type="button" id="prev">← Back</button>
+        <span id="page-label"></span>
+        <button type="button" id="next">Next →</button>
+      </nav>
+    </section>
+
+    <p class="speech-status" id="speech-status" role="status" aria-live="polite"></p>
+    <div class="legend">
+      <span><b class="star-icon" aria-hidden="true">★</b> First try · <span lang="zh-Hant">第一次就說對</span></span>
+      <span><b aria-hidden="true">✨</b> New today · <span lang="zh-Hant">今天的新單字</span></span>
+      <span>Say it again to help it grow · <span lang="zh-Hant">再說一次，花會長大</span></span>
+    </div>
+
+    <section class="parents" aria-labelledby="parent-title">
+      <h2 id="parent-title">For parents <span lang="zh-Hant">家長小天地</span></h2>
+      <div class="stats">
+        <div class="stat"><span class="stat-label">Words learned <span lang="zh-Hant">學會的單字</span></span><strong id="stat-words">0</strong></div>
+        <div class="stat"><span class="stat-label">First-try words <span lang="zh-Hant">第一次就說對的單字</span></span><strong id="stat-first">0</strong></div>
+        <div class="stat"><span class="stat-label">Most practiced <span lang="zh-Hant">練習最多的單字</span></span><strong id="stat-most" class="most">—</strong><small id="stat-most-count"></small></div>
+      </div>
+      <p class="help">A star marks a word the child said correctly on the first attempt when they first learned it. <span lang="zh-Hant">星星表示小朋友初次學會這個單字時，第一次嘗試就說對了。</span></p>
+      <details id="word-details">
+        <summary>See all words · <span lang="zh-Hant">查看所有單字</span></summary>
+        <ul id="word-list" class="word-list"></ul>
+      </details>
+      <div class="parent-actions">
+        <label class="toggle"><input type="checkbox" id="collect"> <span>Grow the garden with new words <span lang="zh-Hant">記錄新學會的單字</span></span></label>
+        <button type="button" id="reset" class="reset">Reset garden · <span lang="zh-Hant">重設花園</span></button>
+      </div>
+      <p id="notice" role="status"></p>
+      <p id="demo-link-wrap" class="demo-link"><a href="?demo=1">See a demo garden · <span lang="zh-Hant">看看示範花園</span></a></p>
+    </section>
+  </main>
+  <footer>Your word garden is saved only in this browser on this device. <span lang="zh-Hant">單字花園只會儲存在這個裝置的瀏覽器中。</span></footer>
+</div>
+<script src="../../shared/analytics.js?v=garden1"></script>
+<script src="garden.js?v=1"></script>
+</body>
+</html>

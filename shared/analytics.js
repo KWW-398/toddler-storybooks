@@ -11,6 +11,26 @@
       var noop = function () { return false; };
       root.Analytics = { track: noop, open: noop, page: noop, complete: noop, close: noop, video: noop };
     }
+    // Local-only word garden: independent of analytics consent and never sent anywhere.
+    root.WordGarden = { add: function (word, passTry) {
+      try {
+        var s = root.localStorage, off = s.getItem('wordGarden.off');
+        if (off !== null && off !== '' && off !== '0' && off !== 'false') return false;
+        if (typeof word !== 'string' || !word.trim()) return false;
+        var list;
+        try { list = JSON.parse(s.getItem('wordGarden.v1') || '[]'); } catch (_) { list = []; }
+        if (!Array.isArray(list)) list = [];
+        list.push({ word: word.trim().slice(0, 100), pass_try: typeof passTry === 'number' && passTry >= 1 ? passTry : 1, t: Date.now() });
+        s.setItem('wordGarden.v1', JSON.stringify(list));
+        try { root.dispatchEvent(new root.Event('wordgardenchange')); } catch (_) {}
+        return true;
+      } catch (_) { return false; }
+    } };
+    var analyticsTrack = root.Analytics.track;
+    root.Analytics.track = function (event, props) {
+      if (event === 'retry_pass' && props) root.WordGarden.add(props.word, props.pass_try);
+      return analyticsTrack.apply(this, arguments);
+    };
   }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
