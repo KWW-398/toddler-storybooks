@@ -15,7 +15,8 @@ window.BOOK = {
     { verb: "wave", video: "video/wave.mp4", text: "Momo is waving.", image: "img/page07.webp", audio: { female: "audio/female/page07.mp3", male: "audio/male/page07.mp3" } },
     { verb: "drink", video: "video/drink.mp4", text: "Momo is drinking.", image: "img/page08.webp", audio: { female: "audio/female/page08.mp3", male: "audio/male/page08.mp3" } },
     { verb: "hug", video: "video/hug.mp4", text: "Momo is giving a hug.", image: "img/page09.webp", audio: { female: "audio/female/page09.mp3", male: "audio/male/page09.mp3" } },
-    { verb: "dance", video: "video/dance.mp4", text: "Momo is dancing.", image: "img/page10.webp", audio: { female: "audio/female/page10.mp3", male: "audio/male/page10.mp3" } }
+    { verb: "dance", video: "video/dance.mp4", text: "Momo is dancing.", image: "img/page10.webp", audio: { female: "audio/female/page10.mp3", male: "audio/male/page10.mp3" } },
+    { verb: "turn", video: "video/turn.mp4", text: "The bunny is turning around.", image: "img/page11.webp", audio: { female: "audio/female/page11.mp3", male: "audio/male/page11.mp3" } }
   ],
   verbs: [
     { verb: "jump", page: 1, zh: "跳" },
@@ -27,6 +28,7 @@ window.BOOK = {
     { verb: "wave", page: 7, zh: "揮手" },
     { verb: "drink", page: 8, zh: "喝水" },
     { verb: "hug", page: 9, zh: "抱抱" },
-    { verb: "dance", page: 10, zh: "跳舞" }
+    { verb: "dance", page: 10, zh: "跳舞" },
+    { verb: "turn", page: 11, zh: "轉一圈" }
   ]
 };

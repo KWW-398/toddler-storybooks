@@ -283,8 +283,98 @@ async def main():
             await at(pg,1)
             await finish(b,pg,"no mic")
 
+        async def turn():
+            b,pg=await session(timeout=15000,viewport={"width":1440,"height":1000})
+            expected=["jump","sit","eat","sleep","run","clap","wave","drink","hug","dance","turn"]
+            await listening(pg)
+            buttons=await pg.locator("#verbBar [data-verb]").evaluate_all("els=>els.map(e=>e.dataset.verb)")
+            check("all 11 verb buttons appear",buttons==expected and await pg.evaluate("__reader.verbs")==expected,buttons)
+            btn=pg.locator('[data-verb="turn"]')
+            check("turn button is visible with Chinese label",await btn.is_visible() and "轉一圈" in await btn.inner_text())
+            await btn.click()
+            await at(pg,11)
+            check("turn button plays turn video",await video(pg)=="video/turn.mp4")
+            await pg.wait_for_function("""() => {const i=document.getElementById('pageImg');
+              return i.complete && i.naturalWidth>0 && i.getAttribute('src').startsWith('img/page11.webp');}""")
+            d=await pg.evaluate("""() => {
+              const i=document.getElementById('pageImg'), v=document.getElementById('pageVideo');
+              const a=i.getBoundingClientRect(), b=v.getBoundingClientRect();
+              return {w:i.naturalWidth,h:i.naturalHeight,text:BOOK.pages[11].text,
+                muted:v.muted,voice:__reader.voice,active:document.querySelector('[data-verb="turn"]').classList.contains('on'),
+                videoBottom:b.bottom,bandTop:a.top+a.height*1080/1410,imageTop:a.top,error:v.error&&v.error.code};
+            }""")
+            check("page 11 shows the 1400 px picture with text band",d["w"]==1400 and d["h"]==1028 and d["text"]=="The bunny is turning around.",d)
+            check("video stays above the bilingual text band",abs(d["videoBottom"]-d["bandTop"])<3,d)
+            check("turn uses the Grok voice from its video",d["voice"]=="grok" and not d["muted"] and not d["error"],d)
+            check("turn button is highlighted",d["active"],d)
+            labels=await pg.evaluate("""async () => {
+              const out={};
+              for (const g of ['female','male']) {
+                const r=await fetch('audio/'+g+'/page11.mp3');
+                out[g]={status:r.status,size:(await r.arrayBuffer()).byteLength};
+              }
+              return out;
+            }""")
+            check("Mama and Papa page 11 audio load",all(x["status"]==200 and x["size"]>1000 for x in labels.values()),labels)
+            for g in ["female","male"]:
+                await pg.locator('[data-voice="'+g+'"]').evaluate("e=>e.click()")
+                await pg.wait_for_function("""g => {const p=__reader.player;
+                  return (p.currentSrc||p.src).includes('audio/'+g+'/page11.mp3') && p.currentTime>0;}""",arg=g,timeout=10000)
+                check(g+" narration plays on page 11",await pg.evaluate("document.getElementById('pageVideo').muted"))
+            await pg.locator('[data-voice="grok"]').evaluate("e=>e.click()")
+            check("switching back restores Grok video voice",await video(pg)=="video/turn.mp4")
+
+            # Restart recognition on an earlier page between spoken commands.
+            utterances=[]
+            for c in ["turn","turn around","turning","turning around"]:
+                utterances.extend([c,"bunny "+c])
+            utterances.extend(["tun","turn aroun"])
+            for k,u in enumerate(utterances):
+                start=10 if k%3==2 else 1
+                verb="dance" if start==10 else "jump"
+                await pg.locator('[data-verb="'+verb+'"]').evaluate("e=>e.click()")
+                await at(pg,start)
+                await listening(pg)
+                await pg.wait_for_function("() => __recs.some(r=>r.active&&r.onresult)")
+                check("recognizer hears "+u,await pg.evaluate("u=>__say(u)",u))
+                await at(pg,11)
+                check("voice '"+u+"' jumps to page 11",await video(pg)=="video/turn.mp4")
+
+            # Last page: legacy recognition remains available for next/back.
+            await pg.wait_for_function("() => !__reader.audioPlaying && __recs.some(r=>r.active&&r.onresult)",timeout=20000)
+            check("last page listens",await pg.evaluate("__say('back')"))
+            await at(pg,10)
+            check("voice back leaves page 11",True)
+            await listening(pg)
+            await pg.evaluate("__say('next')")
+            await at(pg,11)
+            check("voice next reaches page 11",True)
+            await finish(b,pg,"turn")
+
+            # No-mic desktop screenshot of the picture and its bilingual band.
+            b,pg=await session(mic=False,viewport={"width":1440,"height":1100})
+            await pg.locator('[data-verb="turn"]').click()
+            await at(pg,11)
+            check("turn button works without microphone",await video(pg)=="video/turn.mp4")
+            await pg.wait_for_function("""() => {const i=document.getElementById('pageImg');return i.complete&&i.naturalWidth>0;}""")
+            # Capture the still picture, then the playing video.
+            await pg.evaluate("""() => {document.getElementById('pageVideo').style.visibility='hidden';}""")
+            await pg.wait_for_timeout(1700)
+            await pg.screenshot(path=os.environ.get("TURN_SCREENSHOT",os.path.join(TMP,"page11-desktop.png")))
+            await pg.evaluate("""() => {document.getElementById('pageVideo').style.visibility='';}""")
+            check("turn video still plays after showing picture",await pg.evaluate("""() => {
+              const v=document.getElementById('pageVideo');return !v.paused&&!v.hidden&&v.readyState>=2;}"""))
+            await finish(b,pg,"turn without microphone")
+
+            b,pg=await session(mic=False,query="?ios=1",viewport={"width":844,"height":390})
+            fits=await pg.evaluate("""() => [...document.querySelectorAll('#verbBar [data-verb]')].every(e=>{
+              const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1;})""")
+            await pg.screenshot(path=os.path.join(TMP,"page11-phone.png"))
+            check("all 11 buttons fit a landscape phone",fits)
+            await finish(b,pg,"turn on phone")
+
         try:
-            for name,fn in [("correct",correct),("shout",shout),("recognized",shout_recognized),("silence",silence),("override",override),("ios",ios),("nomics",nomice)]:
+            for name,fn in [("correct",correct),("shout",shout),("recognized",shout_recognized),("silence",silence),("override",override),("ios",ios),("nomics",nomice),("turn",turn)]:
                 if os.environ.get("ONLY") and os.environ["ONLY"] not in name: continue
                 try:
                     await fn()

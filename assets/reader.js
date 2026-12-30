@@ -731,7 +731,8 @@
     wave:  'wave|waves|waved|waving|wave bye|bye bye wave|waive|waiving',
     drink: 'drink|drinks|drank|drinking|drink water|drinking water',
     hug:   'hug|hugs|hugged|hugging|huggy|hog|give a hug|giving a hug',
-    dance: 'dance|dances|danced|dancing|dancy|dense'
+    dance: 'dance|dances|danced|dancing|dancy|dense',
+    turn:  'turnarounds?|(?:turn|turns|turned|turning|tun|tuns|tuning|tunning|tern|terns|terning|torn|tuhn|tur)(?: (?:around and around|a round|aroundd|around|aroun|alound|round|lound))?|dun (?:around|aroun)'
   };
   var VERBS = [];
   if (BOOK.verbs && BOOK.verbs.length) {

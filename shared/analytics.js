@@ -30,7 +30,7 @@
     'interactive-video-rachel', 'interactive-video-test', 'my-story'
   ];
   var SHELVES = ['home', 'all-books', 'miss-sunny', 'poli-vocabulary', 'talk-together', 'everyday-english', 'explore'];
-  var WORDS = ["banana", "car", "ball", "hello", "messy", "clean", "jump", "sit", "eat", "sleep", "run", "clap", "wave", "drink", "hug", "dance", "meet", "always", "anywhere", "through", "true", "false", "guaranteed", "amazing", "doubt", "until", "flying high", "way up high in the sky", "brave", "strong", "smart", "friendly", "here to help", "on the way", "save the day", "train", "rocket", "airplane", "beach", "park", "help!", "high!", "three!", "i need help.", "go!", "i need help!", "push!", "fox!", "i want water.", "bye-bye!", "thank you!", "bird!", "bear!", "mouse!", "water!", "i want to drink water.", "ready!", "i’m hungry!", "an apple, please.", "a banana, please.", "come sit with me!", "hop, hop!", "are you okay?", "it hurts.", "my foot!", "i feel better.", "it still hurts.", "up high!", "put it down.", "under the bench!", "in the basket!", "here i am!", "i’m tired.", "in the basket.", "my teeth!", "under the pillow!", "turn it off.", "good night.", "my turn, please!", "your turn!", "yes, come play!", "my turn!", "start", "arrive", "enter", "second", "swap", "wait for duck!", "drive the train", "stop!", "toot toot!", "hop in!", "a hug first!", "pond", "bear’s house", "wait!", "another ride!", "bye!", "a boot!", "nice hat!", "on your foot!", "on the floor!", "red hat", "blue hat", "no, head!", "yes!", "up!", "on your head!", "you keep it!", "who’s there?", "come in!", "duck!", "hi, duck!", "night, duck!", "listen!", "a hug!", "a wave!", "knock, knock!", "it’s me!", "someone else!", "good night!"];
+  var WORDS = ["banana", "car", "ball", "hello", "messy", "clean", "jump", "sit", "eat", "sleep", "run", "clap", "wave", "drink", "hug", "dance", "turn", "meet", "always", "anywhere", "through", "true", "false", "guaranteed", "amazing", "doubt", "until", "flying high", "way up high in the sky", "brave", "strong", "smart", "friendly", "here to help", "on the way", "save the day", "train", "rocket", "airplane", "beach", "park", "help!", "high!", "three!", "i need help.", "go!", "i need help!", "push!", "fox!", "i want water.", "bye-bye!", "thank you!", "bird!", "bear!", "mouse!", "water!", "i want to drink water.", "ready!", "i’m hungry!", "an apple, please.", "a banana, please.", "come sit with me!", "hop, hop!", "are you okay?", "it hurts.", "my foot!", "i feel better.", "it still hurts.", "up high!", "put it down.", "under the bench!", "in the basket!", "here i am!", "i’m tired.", "in the basket.", "my teeth!", "under the pillow!", "turn it off.", "good night.", "my turn, please!", "your turn!", "yes, come play!", "my turn!", "start", "arrive", "enter", "second", "swap", "wait for duck!", "drive the train", "stop!", "toot toot!", "hop in!", "a hug first!", "pond", "bear’s house", "wait!", "another ride!", "bye!", "a boot!", "nice hat!", "on your foot!", "on the floor!", "red hat", "blue hat", "no, head!", "yes!", "up!", "on your head!", "you keep it!", "who’s there?", "come in!", "duck!", "hi, duck!", "night, duck!", "listen!", "a hug!", "a wave!", "knock, knock!", "it’s me!", "someone else!", "good night!"];
 
   function oneOf(list) { return function (v) { return typeof v === 'string' && list.indexOf(v) >= 0; }; }
   function num(min, max, integer) {
@@ -75,6 +75,7 @@
     "wave bye", "bye bye wave", "waive", "waiving", "drink", "drinks", "drank", "drinking",
     "drink water", "drinking water", "hug", "hugs", "hugged", "hugging", "huggy", "hog",
     "give a hug", "giving a hug", "dance", "dances", "danced", "dancing", "dancy", "dense",
+    "turn", "turns", "turned", "turning", "turn around", "turns around", "turned around", "turning around", "tun", "tun around", "tun aroun", "turn aroun", "turning aroun", "tunning", "tunning around", "tuning", "tern", "torn", "tuhn", "tur", "turnaround", "dun around", "the bunny is turning around", "轉一圈",
     "ready!", "準備好了！", "yes", "yeah", "yep", "ok", "okay", "sure",
     "ya", "i do", "好", "要", "好啊", "好呀", "是", "是的",
     "可以", "我要", "im ready", "ready to go", "go", "準備好了", "好了", "出發",
@@ -147,7 +148,7 @@
     "big brown bear", "bear can", "bear is", "beah", "棕熊", "大熊熊", "mouse!", "小老鼠！",
     "mouse", "the mouse", "a mouse", "little mouse", "mousy", "mice", "maus", "小老鼠",
     "老鼠", "小鼠", "鼠鼠", "灰色的", "water!", "水！", "i want to drink water.", "吃",
-    "拍手", "揮手", "抱抱", "跳舞", "meet", "always", "anywhere", "through",
+    "拍手", "揮手", "抱抱", "跳舞", "轉一圈", "meet", "always", "anywhere", "through",
     "true", "false", "guaranteed", "amazing", "doubt", "until", "遇見", "meets",
     "met", "meeting", "nice to meet you", "nice to met you", "good to meet you", "happy to meet you", "總是", "always there",
     "always here", "任何地方", "any where", "go anywhere", "hop anywhere", "穿過", "thru", "go through",
