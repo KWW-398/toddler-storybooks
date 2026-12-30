@@ -118,7 +118,9 @@ Use `outcome` for progress. Only `matched` and `sound-attempt` grow the garden.
 `reason: "cancelled"` and is excluded from practice history. Existing `reason`
 values are still available. The garden switch controls the local history of the
 last 200 outcomes (time, try count and outcome) and 2,000 practice rows (also
-including the target or chosen word). Reset removes both. No transcript is saved.
+including the target or chosen word). Reset removes both. Local practice history excludes transcripts.
+In full analytics mode, recognized lesson phrases and numeric scores are sent
+to PostHog separately. See [usage analytics](ANALYTICS.md) for masking and opt-out.
 
 A pending microphone prompt offers a skip button after 800 ms. Pages already
 showing that control can pass `hasSkipButton: true`. The default `micTimeoutMs`

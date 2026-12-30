@@ -14,41 +14,48 @@ label{display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-weight:60
 input{width:22px;height:22px;margin-top:3px;flex:none}
 #status{margin:10px 0 0;font-size:.95rem}
 </style>
+<script defer src="../shared/analytics-config.js?v=an3"></script>
+<script defer src="../shared/analytics.js?v=an3"></script>
 </head>
 <body>
 <main>
 <p><a href="../">← Back to bookshelf · 回書架</a></p>
 <h1>Privacy for parents <small lang="zh-Hant" style="font-size:1rem;font-weight:400">家長隱私說明</small></h1>
-<p>We collect a small amount of anonymous usage data to learn which stories children enjoy and where the site needs improvement.</p>
-<p lang="zh-Hant">我們只會收集少量匿名使用資料，以改善故事網站。您可以在下方關閉這項功能。</p>
+<p>We use <strong>PostHog in the United States</strong> to understand what families try, where a story stops and when the listener misses a word. The data is pseudonymous. PostHog uses a random browser ID to connect visits. We do not link it to an account.</p>
+<p lang="zh-Hant">我們使用位於美國的 <strong>PostHog</strong>，了解家庭使用哪些功能、故事停在哪一頁，以及語音辨識何時沒聽懂。系統透過隨機的瀏覽器代碼連結多次造訪紀錄，不會連結個人帳號。</p>
 
-<h2>What we collect</h2>
-<ul>
-<li>A random ID saved in this browser, so we can tell repeated visits from the same browser apart. It is not linked to a name or account.</li>
-<li>Which stories, episodes, and pages are opened, how long the page is visible, and whether a story is finished.</li>
-<li>How much of each video is watched, and which narration voices and settings are chosen.</li>
-<li>For speaking practice: the word the site asked for, the attempt number, whether it passed, and a matching score.</li>
-<li>Basic browser, operating system, and device type.</li>
-</ul>
-<p>This data is sent to PostHog, our analytics provider, in the United States.</p>
-
-<h2>What we don't collect</h2>
-<p>These analytics don't collect names, email addresses, audio recordings, speech transcripts, or location data. There is no screen recording and no automatic tracking of clicks or typing. We don't use analytics cookies.</p>
-<p>Separately, if you turn on the microphone, your browser may send speech to its own speech recognition service, such as Google or Apple. You can use the no-microphone options instead.</p>
-
-<h2>How to turn analytics off</h2>
-<div class="choice">
-<label><input type="checkbox" id="optOut"> <span>Turn off usage analytics in this browser<br><span lang="zh-Hant" style="font-weight:400">在這個瀏覽器中關閉使用數據</span></span></label>
+<div class="choice ph-no-capture">
+<label><input type="checkbox" id="optOut"> <span>Turn off usage analytics and replay in this browser<br><span lang="zh-Hant" style="font-weight:400">在這個瀏覽器中關閉使用分析和操作重播</span></span></label>
 <p id="status" role="status" aria-live="polite"></p>
 </div>
-<p>This choice applies only to this browser and this website address. Turning analytics off deletes the random ID stored in this browser. All stories work the same with analytics off.</p>
-<p>We also respect your browser's Do Not Track and Global Privacy Control signals. If either is on, no analytics are sent.</p>
-<noscript><p>JavaScript is off, so this site's analytics don't run.</p></noscript>
+<p>Turning this off stops new analytics here and clears the local analytics ID. It applies to this browser and site address. It does not erase earlier events or affect how stories work. We honor Do Not Track and Global Privacy Control.</p>
+<p lang="zh-Hant">關閉後會停止傳送新的分析資料，並清除此瀏覽器中的分析代碼。設定只適用於這個瀏覽器和網址，不會刪除先前的紀錄，也不會影響故事功能。若瀏覽器已開啟「不要追蹤」或「全球隱私控制」，我們也會停止分析。</p>
+
+<h2>What gets sent · <span lang="zh-Hant">傳送哪些資料</span></h2>
+<p>Basic analytics cover every page, including this one. They include visible time, story progress, how pages turn, the narration voice, completion and where reading stopped.</p>
+<p lang="zh-Hant">基本分析涵蓋所有頁面，包括本頁。資料包括頁面顯示時間、閱讀進度、翻頁方式、旁白選擇、是否讀完及停止的位置。</p>
+<p>Full mode also sends the following details.</p>
+<p lang="zh-Hant">完整模式還會傳送下列資料。</p>
+<ul>
+<li><strong>Recognized speech text.</strong> The listener sends the target, accepted variants and the browser’s candidate answers, including tentative results, confidence values, timing, match scores, retries, parent help and skips. It keeps text from a fixed practice vocabulary and replaces other phrases with a marker. Recognition may include background speech or mistakes.<br><span lang="zh-Hant"><strong>語音辨識文字。</strong>包括目標詞、可接受的說法、瀏覽器提供的所有候選答案和暫時結果、信心分數、時間、配對分數、重試、家長協助及跳過紀錄。系統只保留練習詞庫內的文字，其他說法會以遮蔽標記取代。辨識結果可能包含背景說話聲或辨識錯誤。</span></li>
+<li>Microphone permission and error codes, time to first sound, volume and background noise levels. We send numbers, never microphone samples.<br><span lang="zh-Hant">麥克風權限、錯誤代碼、開始出聲所需時間、音量及背景噪音數值，不含聲音檔。</span></li>
+<li>Video progress, song blanks, movement and object results, recording controls and garden growth. My Story sends standard vocabulary choices and a copy of the generated story with a generic child and placeholders for custom terms. The nickname and original form text are excluded.<br><span lang="zh-Hant">影片進度、歌曲填空、動作與物品辨識結果、錄音功能的操作及花園成長紀錄。「我的小故事」會傳送內建詞彙選項與去除個人資訊的故事文字。主角以「小朋友」代稱，自訂詞會以通用詞取代，不傳送暱稱或表單原文。</span></li>
+<li>Browser, operating system, device type, screen size, language, standalone mode, loading times, and limited error details. We exclude error messages and stack traces.<br><span lang="zh-Hant">瀏覽器、作業系統、裝置類型、螢幕尺寸、語言、是否獨立開啟、載入時間及有限的錯誤資訊，不含錯誤訊息原文或程式堆疊。</span></li>
+</ul>
+
+<h2>Clicks and session replay · <span lang="zh-Hant">點擊與操作重播</span></h2>
+<p>Full mode captures clicks and can reconstruct page layouts, scrolling and interactions. Text and input values are masked. Form controls, camera previews, images, video, audio, embedded players and drawing canvases are blocked from replay. We disable console and network-content capture.</p>
+<p lang="zh-Hant">完整模式會記錄點擊，也可能重現網頁版面、捲動及操作過程。文字和輸入值會遮蔽。表單欄位、相機預覽、圖片、影音、嵌入式播放器和繪圖畫布不會出現在重播中。我們也關閉了主控台紀錄與網路內容擷取。</p>
+
+<h2>Audio, video and identity · <span lang="zh-Hant">影音與身分資料</span></h2>
+<p><strong>Analytics and replay never record or upload audio, camera video or pictures.</strong> My Voice records narration only when a parent asks and saves it locally. Separate from analytics, your browser may send speech to a speech service such as Google or Apple. Embedded videos contact their provider when started.</p>
+<p lang="zh-Hant"><strong>使用分析和操作重播都不會錄音、錄影、拍照或上傳影音及照片。</strong>「我的聲音」只在家長主動錄製旁白時錄音，並儲存在本機。語音辨識是另一項服務，瀏覽器可能把聲音傳給 Google 或 Apple 等服務商。播放嵌入式影片時，瀏覽器也會連線到影片服務商。</p>
+<p>We exclude names, email addresses and IP addresses from event fields and request no location enrichment. Like any internet service, PostHog receives the connection IP when your browser contacts it. Server settings control IP storage. Please keep personal information out of practice answers.</p>
+<p lang="zh-Hant">分析事件欄位不含姓名、電子郵件或 IP 位址，我們也要求停用地理位置推算。與其他網路服務相同，連線時 PostHog 仍會收到連線 IP，是否儲存取決於伺服器設定。練習時請避免說出個人資料。</p>
+<noscript><p>JavaScript is disabled. Analytics are off. · <span lang="zh-Hant">JavaScript 已停用，使用分析未啟動。</span></p></noscript>
 </main>
-<script src="../shared/analytics-config.js?v=1"></script>
-<script src="../shared/analytics.js?v=1"></script>
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
   var box = document.getElementById('optOut');
   var status = document.getElementById('status');
   var a = window.Analytics;
@@ -56,15 +63,16 @@ input{width:22px;height:22px;margin-top:3px;flex:none}
   function render(saved) {
     var s = a.status();
     box.checked = !!s.optedOut;
-    if (saved === false) status.textContent = 'This browser could not save your choice. It may reset when you close this page.';
-    else if (s.browserSignal) status.textContent = 'Analytics are off because your browser sends a Do Not Track or Global Privacy Control signal.';
-    else if (s.optedOut) status.textContent = 'Analytics are off in this browser.';
-    else if (!s.configured) status.textContent = 'Analytics are currently inactive on this site.';
-    else status.textContent = 'Analytics are on in this browser.';
+    if (saved === false) status.textContent = 'Could not save this choice. · 無法儲存設定，重新開啟時可能會重設。';
+    else if (s.browserSignal) status.textContent = 'Off due to browser privacy settings. · 瀏覽器的隱私設定已關閉分析。';
+    else if (s.optedOut) status.textContent = 'Analytics and replay are off. · 已關閉分析和操作重播。';
+    else if (!s.configured) status.textContent = 'Analytics are inactive on this site. · 網站未啟用分析。';
+    else if (s.level === 'full') status.textContent = 'Full analytics and masked replay are enabled. · 已啟用完整分析與遮蔽內容的操作重播。';
+    else status.textContent = 'Basic analytics are on. Replay is off. · 已啟用基本分析，操作重播已關閉。';
   }
   box.addEventListener('change', function () { render(a.setOptOut(box.checked)); });
   render(true);
-})();
+});
 </script>
 </body>
 </html>

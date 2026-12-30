@@ -124,3 +124,18 @@ test('A missing stop event or failed decode cannot overwrite a playable clip', a
   await b.get('importFile').onchange(e);
   assert.equal(b.writes.length,2);
 });
+
+test('recording telemetry includes page activity but never recording contents or voice labels', async () => {
+  const b = await fixture();
+  const events = require('../analytics-fixture.cjs')(b.env, 'my-voice');
+  const pending = b.get('recordBtn').onclick();
+  b.grant(0);
+  await pending;
+  b.get('stopBtn').onclick();
+  await b.recorders[0].finish();
+  const recorded = events('my_voice');
+  assert.deepEqual(recorded.map(e => e.action), ['request', 'record', 'saved']);
+  assert.equal(recorded[2].page, 1);
+  assert.equal(recorded[2].duration_ms, 1000);
+  assert.doesNotMatch(JSON.stringify(recorded), /Hello|Mama|Papa|audio|blob|base64/);
+});

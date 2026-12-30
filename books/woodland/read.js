@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  function usage(method, ...args) {
+    try { window.Analytics?.[method]?.(...args); } catch (_) {}
+  }
   const byId = id => document.getElementById(id);
   const show = (id, text) => byId(id).textContent = text;
   const stories = window.WOODLAND, slugs = Object.keys(stories);
@@ -42,9 +45,9 @@
       ? '請家長朗讀。說 <b>「下一頁」</b> 即可翻頁。'
       : 'You read aloud. Say <b>“next”</b> to turn the page. Use the full-screen button to enlarge the picture.';
   }
-  language.onchange = () => { saveSettings(); guidance(); if (window.Analytics) window.Analytics.track('settings_change', { key: 'language', value: language.value }); };
+  language.onchange = () => { saveSettings(); guidance(); usage('track', 'settings_change', { key: 'language', value: language.value }); };
   guidance();
-  chinese.onchange = () => { translate(); saveSettings(); if (window.Analytics) window.Analytics.track('settings_change', { key: 'chinese', value: chinese.checked }); };
+  chinese.onchange = () => { translate(); saveSettings(); usage('track', 'settings_change', { key: 'chinese', value: chinese.checked }); };
   translate();
 
   document.title = story.title + ' · ' + story.zh;
@@ -126,10 +129,10 @@
         if (!action) return null;
         return () => {
           if (action === 'home' || action === 'collection') leave(action);
-          else if (action === 'next') move(1);
-          else if (action === 'back') move(-1);
+          else if (action === 'next') move(1, 'voice');
+          else if (action === 'back') move(-1, 'voice');
           else if (action === 'again') render(page);
-          else if (action === 'start') render(0);
+          else if (action === 'start') render(0, 'voice', 'restart');
           else if (action === 'off' || action === 'pause') { stop(); tools(); }
         };
       },
@@ -157,10 +160,10 @@
         const action = /^(?:collection|go to collection|回系列|系列)[.!。]?$/i.test(first) ? 'collection' : mic.match(first);
         if (action) {
           if (action === 'home' || action === 'collection') leave(action);
-          else if (action === 'next') move(1);
-          else if (action === 'back') move(-1);
+          else if (action === 'next') move(1, 'voice');
+          else if (action === 'back') move(-1, 'voice');
           else if (action === 'again') render(page);
-          else if (action === 'start') render(0);
+          else if (action === 'start') render(0, 'voice', 'restart');
           else if (action === 'off' || action === 'pause') { stop(); tools(); }
           return true;
         }
@@ -193,18 +196,24 @@
     freshInput();
     tools();
   }
-  function render(index) {
+  function render(index, method, direction) {
     if (index >= pages.length) {
       restartWithMic = listening;
       byId('restart').querySelector('use').setAttribute('href', listening ? '#i-mic' : '#i-again');
       stop();
       ended = true;
-      if (window.Analytics) window.Analytics.complete();
+      usage('complete');
       byId('end').hidden = false;
       byId('restart').focus({preventScroll:true});
       return;
     }
-    page = Math.max(0, index);
+    const next = Math.max(0, index);
+    if (reading && method && (next !== page || direction === 'restart')) {
+      usage('track', 'page_turn', { from_page:page + 1, to_page:next + 1, method,
+        direction:direction || (next < page ? 'back' : 'next') });
+      if (direction === 'restart') usage('open', 'picture', 'woodland-' + slug, true);
+    }
+    page = next;
     ended = false;
     answered = false;
     turn++;
@@ -213,7 +222,7 @@
     scene.alt = current.alt;
     scene.src = imageAt(page);
     show('count', (page + 1) + ' / ' + pages.length);
-    if (reading && window.Analytics) window.Analytics.page(page + 1, 'picture', false, 'woodland-' + slug);
+    if (reading) usage('page', page + 1, 'picture', false, 'woodland-' + slug);
     byId('meter').firstElementChild.style.width = (page + 1) * 100 / pages.length + '%';
     byId('back').disabled = page === 0;
     byId('next').querySelector('span').textContent = page === pages.length - 1 ? 'Finish' : 'Next';
@@ -235,8 +244,8 @@
     freshInput();
     if (reader.classList.contains('tools')) tools();
   }
-  function move(step) { render(page + step); }
-  function begin(withMic) {
+  function move(step, method = 'tap') { render(page + step, method); }
+  function begin(withMic, restart = false) {
     if (!reading) {
       reading = true;
       byId('cover').hidden = true;
@@ -245,7 +254,7 @@
     }
     notice('');
     tools();
-    render(0);
+    if (restart) render(0, 'tap', 'restart'); else render(0);
     if (withMic) listen();
     else { stop(); tools(); }
   }
@@ -255,7 +264,7 @@
     else location.assign('../../');
   }
   function cover() {
-    if (window.Analytics) window.Analytics.close();
+    usage('close');
     resumeAfterPicker = false;
     reading = false;
     stop();
@@ -277,7 +286,7 @@
       n.textContent = i + 1;
       b.append(im, n);
       b.setAttribute('aria-current', String(i === page));
-      b.onclick = () => { render(i); picker.close(); };
+      b.onclick = () => { render(i, 'tap', 'jump'); picker.close(); };
       return b;
     }));
     picker.showModal();
@@ -291,7 +300,7 @@
   byId('start').onclick = () => { if (window.StoryVoice) window.StoryVoice.unlock(); begin(true); };
   byId('mic').addEventListener('click', () => { if (window.StoryVoice && !listening) window.StoryVoice.unlock(); }, true);
   byId('noMic').onclick = () => begin(false);
-  byId('restart').onclick = () => { if (window.Analytics) window.Analytics.open('picture', 'woodland-' + slug, true); begin(restartWithMic); };
+  byId('restart').onclick = () => begin(restartWithMic, true);
   byId('back').onclick = () => move(-1);
   byId('next').onclick = () => move(1);
   byId('again').onclick = () => render(page);
@@ -300,7 +309,7 @@
   byId('close').onclick = () => picker.close();
   byId('toCover').onclick = cover;
   byId('zh').onclick = () => { chinese.checked = !chinese.checked; chinese.onchange(); tools(); };
-  byId('mic').onclick = () => { notice(''); if (listening) stop(); else listen(); tools(); if (window.Analytics) window.Analytics.track('settings_change', { key: 'listening', value: listening ? 'on' : 'off' }); };
+  byId('mic').onclick = () => { notice(''); if (listening) stop(); else listen(); tools(); usage('track', 'settings_change', { key: 'listening', value: listening ? 'on' : 'off' }); };
 
   let origin, swiped = false;
   reader.addEventListener('pointerdown', e => {
@@ -326,8 +335,8 @@
       return;
     }
     if (ended) return;
-    if (e.key === 'ArrowRight') move(1);
-    if (e.key === 'ArrowLeft') move(-1);
+    if (e.key === 'ArrowRight') move(1, 'key');
+    if (e.key === 'ArrowLeft') move(-1, 'key');
     if (e.key === 'Tab') tools();
     if (e.key === ' ' && !e.target.closest('button, a')) { e.preventDefault(); tools(); }
   });

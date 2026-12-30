@@ -9,6 +9,8 @@
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="../shared/retry-flow.css?v=1">
 <link rel="stylesheet" href="demo.css?v=1">
+<script defer src="../shared/analytics-config.js?v=an3"></script>
+<script defer src="../shared/analytics.js?v=an3"></script>
 </head>
 <body>
 <header class="top">
@@ -93,9 +95,8 @@
 
     <div class="rf-privacy-box">
       <strong>🔒 Privacy</strong>
-      No recordings are saved or uploaded. Voice detection (the loudness meter) and word scoring run entirely in this browser.
-      Settings are stored only on this device. Note: the browser's own speech recognizer may send audio to its provider
-      to turn it into text (Chrome sends it to Google; Safari uses Apple's on-device or server recognizer).
+      Voice detection and scoring run locally. Full analytics sends filtered recognized text, confidence, settings and sound levels without audio. Your browser may send speech to its recognition service.
+      <a href="../privacy/">Privacy settings · 隱私設定</a>
     </div>
   </div>
 </div>
@@ -107,9 +108,7 @@
   <div id="dbgLog" class="rf-debug-log"></div>
 </section>
 
-<script src="../shared/analytics-config.js?v=1"></script>
-<script src="../shared/analytics.js?v=1"></script>
-<script src="../shared/retry-flow.js?v=analytics1"></script>
+<script src="../shared/retry-flow.js?v=an3"></script>
 <script src="demo.js?v=1"></script>
 </body>
 </html>

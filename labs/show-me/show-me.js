@@ -51,6 +51,27 @@ const S = {
   log: [],
 };
 
+function logMetric(method, ...args) {
+  try {
+    const a = window.Analytics;
+    const sent = a && a[method](...args);
+    if (sent && sent.catch) sent.catch(() => {});
+  } catch (_) {}
+}
+
+let roundStarted = 0;
+function logRound(action, reason) {
+  const current = S.rounds[S.index];
+  const detail = { action, say_back: S.sayBack, found_count: S.found.filter(Boolean).length };
+  if (current) {
+    detail.round = S.index + 1;
+    detail.target = current.key;
+    detail.elapsed_ms = Math.round(performance.now() - roundStarted);
+  }
+  if (reason) detail.reason = reason;
+  logMetric('track', 'show_me', detail);
+}
+
 function logEvent(msg) {
   S.log.push(Math.round(performance.now()) + ' ' + msg);
   if (S.log.length > 60) S.log.shift();
@@ -371,6 +392,7 @@ function stopSession() {
 function pauseGame(message) {
   if (S.phase === 'idle' || S.phase === 'paused') return;
   const done = S.phase === 'done';
+  if (!done) logRound('exit', message ? 'camera' : undefined);
   stopSession();
   if (done) return;
   S.phase = 'paused';
@@ -404,6 +426,7 @@ async function startGame(resume = false) {
     if (token !== roundToken) return;
     const message = 'Could not open the camera. Please allow camera access. · 無法開啟攝影機，請允許使用相機。';
     if (resume) return pauseGame(message);
+    logRound('exit', 'camera');
     S.phase = 'idle';
     $('startBtn').disabled = false;
     $('startNote').textContent = message;
@@ -421,6 +444,7 @@ async function startGame(resume = false) {
 }
 
 function colorsOnly() {
+  logRound('fallback', S.detectorState === 'loading' ? 'timeout' : 'model');
   $('fallbackNote').hidden = false;
   if (S.detectorState === 'loading') releaseDetector();
   // Mixed mode already played the colors. Never erase those results or repeat them.
@@ -437,6 +461,8 @@ async function nextRound() {
   if (S.index >= S.rounds.length) return finishGame();
   const round = S.rounds[S.index];
   S.phase = 'asking';
+  roundStarted = performance.now();
+  logRound('start');
   resetHold();
   S.hinted = false; S.lastOtherColor = null;
   $('stage').classList.remove('hinting');
@@ -470,6 +496,7 @@ async function succeed(reason) {
   if (cancelWait) cancelWait();
   stopClip();
   S.found[S.index] = reason !== 'skipped';
+  logRound(reason === 'detected' ? 'found' : reason);
   logEvent('success ' + round.key + ' ' + reason);
   renderDots();
   $('stage').classList.remove('hinting');
@@ -520,6 +547,7 @@ async function giveHint() {
   const round = S.rounds[S.index];
   S.phase = 'hint';
   S.hinted = true;
+  logRound('hint');
   $('stage').classList.add('hinting');
   setMessage('Hint: hold it up in the middle box! · 提示：拿起來放在中間的框框裡');
   logEvent('hint ' + round.key);
@@ -530,6 +558,7 @@ async function giveHint() {
 
 async function finishGame() {
   S.phase = 'done';
+  logRound('complete');
   stopSession();
   showPrompt(null);
   renderDots();
@@ -650,7 +679,7 @@ $('startBtn').addEventListener('click', () => startGame());
 $('againBtn').addEventListener('click', () => startGame());
 $('resumeBtn').addEventListener('click', () => startGame(true));
 $('parentHelp').addEventListener('click', () => {
-  if (S.phase === 'sayback' && sayCtrl) sayCtrl.skip();
+  if (S.phase === 'sayback' && sayCtrl) sayCtrl.skip('tap');
   else succeed('parent');
 });
 $('flipBtn').addEventListener('click', async () => {
@@ -672,11 +701,11 @@ document.addEventListener('keydown', (e) => {
   if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
   if (e.code === 'Space' && !['idle', 'starting', 'paused', 'done'].includes(S.phase)) {
     e.preventDefault();
-    if (S.phase === 'sayback' && sayCtrl) { sayCtrl.skip(); }
+    if (S.phase === 'sayback' && sayCtrl) { sayCtrl.skip('key'); }
     else succeed('parent');
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
-    if (S.phase === 'sayback' && sayCtrl) { sayCtrl.skip(); }
+    if (S.phase === 'sayback' && sayCtrl) { sayCtrl.skip('key'); }
     else if (['looking', 'hint', 'asking'].includes(S.phase)) succeed('skipped');
   } else if (e.key === 'd' || e.key === 'D') {
     debugOn = !debugOn; updateDebug();

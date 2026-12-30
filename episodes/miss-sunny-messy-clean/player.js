@@ -2,6 +2,9 @@
 // The episode flow comes from window.EPISODE (episode.js). Voice only for the child; grown-up keys are hidden.
 (() => {
   'use strict';
+  function usage(method, ...args) {
+    try { window.Analytics?.[method]?.(...args); } catch (_) {}
+  }
   const EP = window.EPISODE;
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
@@ -153,7 +156,7 @@
     const prev = vids[front];
     next.onended = null; next.onerror = null;
     if (next.getAttribute('src') !== clipUrl(id)) { next.src = clipUrl(id); next.load(); }
-    if (window.Analytics) window.Analytics.video(next, stepIdx + 1, id);
+    usage('video', next, stepIdx + 1, id);
     next.playbackRate = RATE;
     next.muted = false;
     const begin = () => {
@@ -177,6 +180,7 @@
     });
   }
   function showMissing(id, done, my) {
+    trackStep('missing', 'auto');
     setPhase('missing', id);
     missingName.textContent = id;
     missingEl.hidden = false;
@@ -189,16 +193,26 @@
   function note(text) { noteEl.textContent = text; noteEl.hidden = !text; clearTimeout(noteTimer); if (text) noteTimer = setTimeout(() => { noteEl.hidden = true; }, 5000); }
 
   // ---------- flow ----------
-  function runStep(i) {
+  function trackStep(action, method) {
+    const step = steps[stepIdx];
+    if (step) usage('track', 'episode_step', { step: stepIdx + 1, kind: step.type, action, method });
+  }
+  function runStep(i, method = 'auto') {
+    if (stepIdx >= 0 && i !== stepIdx) {
+      usage('track', 'page_turn', { from_page: stepIdx + 1, to_page: i + 1, method,
+        direction: i === 0 ? 'restart' : 'next' });
+    }
+    if (i === 0 && stepIdx >= 0) usage('open', 'episode', null, true);
     stepIdx = i;
-    if (window.Analytics && steps[i] && steps[i].type !== 'end') window.Analytics.page(i + 1, 'episode', false);
+    if (steps[i]) usage('page', i + 1, 'episode', false);
+    trackStep('enter', method);
     preloadFrom(i);
     const s = steps[i];
     if (!s || s.type === 'end') return showEnd();
     if (s.type === 'clip') return playClip(s.clip, () => runStep(i + 1));
     if (s.type === 'checkpoint') { cp = s; attempt = 1; return startListening(); }
   }
-  function afterCheckpoint() { const i = stepIdx; cp = null; attempt = 0; runStep(i + 1); }
+  function afterCheckpoint(method = 'auto') { const i = stepIdx; cp = null; attempt = 0; runStep(i + 1, method); }
 
   let voiceFlow = null;
   function endVoiceFlow() {
@@ -288,13 +302,16 @@
         voiceFlow=null;
         if(cp!==c)return;
         listenEl.hidden=true;
+        const method = res.outcome === 'parent' ? res.parentMethod || 'key' :
+          res.outcome === 'modeled' ? 'auto' : res.outcome === 'skipped' ? 'tap' : 'voice';
+        trackStep(res.outcome, method);
         if(res.reason==='final-model'){
-          afterCheckpoint();
+          afterCheckpoint(method);
           return;
         }
         if(res.passed){
           setPhase('feedback','praise '+c.id+' ('+res.reason+')');
-          playClip(c.praise,afterCheckpoint);
+          playClip(c.praise, () => afterCheckpoint(method));
         }
       }
     });
@@ -352,49 +369,58 @@
   }
   function onCorrect(why) {
     if(voiceFlow && why==='grown-up key'){
-      voiceFlow.approve();
+      voiceFlow.approve('key');
       return;
     }
     if (phase !== 'listen' || !cp) return;
-    if (why === 'voice' && window.Analytics) {
-      window.Analytics.track('retry_attempt', { word: cp.answer, try: attempt, passed: true, score: 1 });
-      window.Analytics.track('retry_pass', { word: cp.answer, pass_try: attempt });
+    const method = why === 'voice' ? 'voice' : 'key';
+    trackStep(why === 'voice' ? 'matched' : 'parent', method);
+    if (why === 'voice') {
+      usage('track', 'retry_attempt', { word: cp.answer, try: attempt, passed: true, score: 1 });
+      usage('track', 'retry_pass', { word: cp.answer, pass_try: attempt });
+    } else {
+      usage('track', 'parent_override', { target: cp.answer, try: attempt, action: 'approve', method });
     }
     stopListening();
     const c = cp;
     setPhase('feedback', 'praise ' + c.id + ' (' + why + ')');
-    playClip(c.praise, afterCheckpoint);
+    playClip(c.praise, () => afterCheckpoint(method));
   }
   function onListenTimeout() {
     if (phase !== 'listen' || !cp) return;
     stopListening();
     const c = cp;
-    if (window.Analytics) window.Analytics.track('retry_attempt', { word: c.answer, try: attempt, passed: false, score: 0 });
+    usage('track', 'retry_attempt', { word: c.answer, try: attempt, passed: false, score: 0 });
     if (attempt === 1) {
       attempt = 2;
       setPhase('feedback', 'hint ' + c.id);
       playClip(c.hint, startListening);
     } else {
       setPhase('feedback', 'model ' + c.id);
+      trackStep('modeled', 'auto');
       playClip(c.model, afterCheckpoint);
     }
   }
   // Grown-up skip: go to the next main step.
   function skipAhead() {
     if (!started || phase === 'end' || phase === 'idle') return;
+    trackStep('skipped', 'key');
+    if (cp && phase === 'listen') {
+      usage('track', 'parent_override', { target: cp.answer, try: attempt, action: 'skip', method: 'key' });
+    }
     const wasMissing = phase === 'missing';
     stopListening();
     clearTimeout(missingTimer);
     missingEl.hidden = true;
     token++;
     dbg('skip (' + phase + ')');
-    if (cp) return afterCheckpoint();
+    if (cp) return afterCheckpoint('key');
     if (wasMissing && missingEl._finish) { /* fallthrough */ }
-    return runStep(stepIdx + 1);
+    return runStep(stepIdx + 1, 'key');
   }
 
   function showEnd() {
-    if (window.Analytics) window.Analytics.complete();
+    usage('complete');
     token++;
     stopListening();
     pauseAll();
@@ -402,12 +428,11 @@
     setPhase('end');
     endEl.hidden = false;
   }
-  function restart() {
-    if (window.Analytics) window.Analytics.open('episode', null, true);
+  function restart(method = 'tap') {
     endEl.hidden = true;
     missingEl.hidden = true;
     cp = null; attempt = 0;
-    runStep(0);
+    runStep(0, method);
   }
 
   // ---------- speech recognition ----------
@@ -436,6 +461,7 @@
     rec.maxAlternatives = 5;
     rec.onresult = (ev) => {
       if (me !== rec) return;
+      usage('recognition', ev, 'fallback');
       const from = typeof ev.resultIndex === 'number' ? ev.resultIndex : 0;
       for (let i = from; i < ev.results.length; i++) {
         const r = ev.results[i];
@@ -447,6 +473,7 @@
     rec.onerror = (ev) => {
       if (me !== rec) return;
       const err = ev && ev.error;
+      usage('micError', err, 'fallback');
       dbg('recognition error (' + recLang + '): ' + err);
       if (err === 'not-allowed' || err === 'service-not-allowed') {
         micBlocked = true; wantRec = false;
@@ -463,7 +490,8 @@
       clearTimeout(recRestartTimer);
       recRestartTimer = setTimeout(() => { if (wantRec && phase === 'listen') startRec(recLang); }, Math.min(150 * Math.pow(2, recFails), 1500));
     };
-    try { rec.start(); dbg('listen ' + recLang + (switching ? ' (switch)' : '')); } catch (e) { dbg('start failed: ' + e.message); }
+    try { rec.start(); dbg('listen ' + recLang + (switching ? ' (switch)' : '')); }
+    catch (e) { usage('micError', e.name, 'fallback'); dbg('start failed: ' + e.message); }
   }
   function stopRec() {
     wantRec = false;
@@ -476,10 +504,10 @@
     try {
       const r = new SR();
       r.lang = 'en-US';
-      r.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') micBlocked = true; };
+      r.onerror = (ev) => { usage('micError', ev.error, 'fallback'); if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') micBlocked = true; };
       r.start();
       setTimeout(() => { try { r.abort(); } catch (e) {} }, 300);
-    } catch (e) {}
+    } catch (e) { usage('micError', e.name, 'fallback'); }
   }
 
   // ---------- start ----------
@@ -494,16 +522,16 @@
     fullscreenBtn.hidden = !started;
   }).catch(e => dbg('fullscreen unavailable: ' + e));
 
-  function start() {
+  function start(method = 'tap') {
     if (started) return;
     started = true;
     if(window.StoryVoice)window.StoryVoice.unlock();
     primeMic();
     startEl.classList.add('gone');
     fullscreenBtn.hidden = !fullscreenReady;
-    runStep(0);
+    runStep(0, method);
   }
-  startBtn.addEventListener('click', start);
+  startBtn.addEventListener('click', () => start());
 
   // ---------- grown-up keys (hidden) ----------
   const CORRECT_KEYS = [' ', 'Spacebar', 'Enter', 'MediaPlayPause', 'MediaPlay', 'Select', 'Accept'];
@@ -511,13 +539,13 @@
   document.addEventListener('keydown', (e) => {
     const k = e.key;
     if (k === 'd' || k === 'D') { setDebug(!DEBUG); return; }
-    if (!started) { if (CORRECT_KEYS.includes(k)) { e.preventDefault(); start(); } return; }
+    if (!started) { if (CORRECT_KEYS.includes(k)) { e.preventDefault(); start('key'); } return; }
     if (CORRECT_KEYS.includes(k) && e.target === fullscreenBtn && (k === ' ' || k === 'Spacebar' || k === 'Enter')) return;
     if (CORRECT_KEYS.includes(k)) {
       e.preventDefault();
-      if (voiceFlow && cp) voiceFlow.approve();
+      if (voiceFlow && cp) voiceFlow.approve('key');
       else if (phase === 'listen') onCorrect('grown-up key');
-      else if (phase === 'end') restart();
+      else if (phase === 'end') restart('key');
       return;
     }
     if (SKIP_KEYS.includes(k)) {
@@ -525,7 +553,7 @@
       if (phase !== 'end') skipAhead();
     }
   });
-  $('againBtn').addEventListener('click', restart);
+  $('againBtn').addEventListener('click', () => restart());
   window.addEventListener('pagehide', endVoiceFlow);
 
   // Preload the opening clips while the start screen is up (after we know which clips exist).

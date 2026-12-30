@@ -1,10 +1,29 @@
-/* My Story Maker (Labs prototype). Everything runs in the browser; nothing typed here is sent anywhere. */
+/* My Story Maker (Labs prototype). Only fixed catalog choices and template indices are logged. */
 (function () {
   'use strict';
   var G = window.MyStoryGen, S = window.MyStoryScenes;
   var KEY = 'tsb-my-stories-v1', ZH_KEY = 'tsb-my-story-zh';
   var $ = function (id) { return document.getElementById(id); };
-  var A = window.Analytics || { open: function () {}, page: function () {}, complete: function () {} };
+  function logMetric(method, ...args) {
+    try {
+      const a = window.Analytics;
+      const sent = a && a[method](...args);
+      if (sent && sent.catch) sent.catch(() => {});
+    } catch (_) {}
+  }
+
+  function logTemplate(story, action) {
+    var terms = story.terms;
+    logMetric('track', 'my_story', {
+      action: action,
+      shape_index: story.shapeIndex,
+      toy_index: G.TOYS.findIndex(function (t) { return t.id === terms.toy.id; }),
+      place_index: G.PLACES.findIndex(function (p) { return p.id === terms.place.id; }),
+      word_index: G.WORDS.findIndex(function (w) { return w.en === terms.word.en; }),
+      has_nickname: !!story.inputs.nickname,
+      translated: fields.some(function (k) { return !!story.inputs[k + 'En']; })
+    });
+  }
 
   var state = { story: null, id: null, page: 0, auto: false, showZh: true, speakSeq: 0, startedAt: 0 };
   var fields = ['toy', 'place', 'word'];
@@ -54,7 +73,7 @@
         }
         pendingSaved = null;
         state.id = e.id;
-        openStory(story);
+        openStory(story, 'saved');
       });
       var del = document.createElement('button');
       del.type = 'button'; del.className = 'del'; del.setAttribute('aria-label', 'Delete · 刪除'); del.textContent = '🗑️';
@@ -131,19 +150,23 @@
     $('next').disabled = i === st.pages.length - 1;
     var dots = $('dots'); dots.textContent = '';
     st.pages.forEach(function (_, k) { var d = document.createElement('span'); if (k === i) d.className = 'on'; dots.appendChild(d); });
-    try { A.page('my-story', i); } catch (_) {}
-    if (i === st.pages.length - 1) { try { A.complete(); } catch (_) {} }
+    logMetric('page', i + 1, 'picture', i === st.pages.length - 1, 'my-story');
     if (readAloud) {
       speak(p.en, function () {
         if (!state.auto) return;
-        if (state.page < state.story.pages.length - 1) setTimeout(function () { if (state.auto) go(state.page + 1); }, 900);
+        if (state.page < state.story.pages.length - 1) setTimeout(function () { if (state.auto) go(state.page + 1, 'auto'); }, 900);
         else setAuto(false);
       });
     }
   }
-  function go(i) {
+  function go(i, method) {
+    var from = state.page;
     var n = state.story.pages.length;
     state.page = Math.max(0, Math.min(n - 1, i));
+    if (from !== state.page) logMetric('track', 'page_turn', {
+      from_page: from + 1, to_page: state.page + 1, method: method || 'tap',
+      direction: from < state.page ? 'next' : 'back'
+    });
     renderPage(state.auto || false);
     if (!state.auto) stopSpeech();
   }
@@ -155,13 +178,14 @@
     var s = document.createElement('span'); s.lang = 'zh-Hant'; s.textContent = on ? '停止' : '自動讀';
     $('autoBtn').appendChild(s);
   }
-  function openStory(story) {
+  function openStory(story, action) {
     state.story = story; state.page = 0; state.startedAt = Date.now();
     setAuto(false); stopSpeech();
     $('storyTitle').textContent = story.title;
     showReader(true);
+    logMetric('open', 'picture', 'my-story', true);
+    logTemplate(story, action);
     renderPage(false);
-    try { A.open('my-story', 'picture'); } catch (_) {}
   }
 
   // ---------- form ----------
@@ -218,24 +242,26 @@
     var story = G.build(c.raw, pendingSaved && pendingSaved.shapeIndex);
     pendingSaved = null;
     saveStory(story);
-    openStory(story);
+    openStory(story, 'generated');
   });
 
   $('storiesBtn').addEventListener('click', function () {
     setAuto(false); stopSpeech();
+    logMetric('close');
     showReader(false); renderSaved();
     if (!$('savedMini').hidden) $('savedMini').scrollIntoView({ behavior: 'smooth' });
   });
   $('backBtn').addEventListener('click', function () {
     setAuto(false); stopSpeech();
     if (state.story) fillForm(state.story.inputs);
+    logMetric('close');
     showReader(false); renderSaved();
   });
   $('anotherBtn').addEventListener('click', function () {
     if (!state.story) return;
     var story = G.build(state.story.inputs, state.story.shapeIndex + 1);
     saveStory(story);
-    openStory(story);
+    openStory(story, 'version');
   });
   $('prev').addEventListener('click', function () { if (state.auto) setAuto(false); go(state.page - 1); });
   $('next').addEventListener('click', function () { if (state.auto) setAuto(false); go(state.page + 1); });
@@ -256,8 +282,8 @@
 
   document.addEventListener('keydown', function (e) {
     if ($('readerView').hidden) return;
-    if (e.key === 'ArrowRight') { if (state.auto) setAuto(false); go(state.page + 1); }
-    if (e.key === 'ArrowLeft') { if (state.auto) setAuto(false); go(state.page - 1); }
+    if (e.key === 'ArrowRight') { if (state.auto) setAuto(false); go(state.page + 1, 'key'); }
+    if (e.key === 'ArrowLeft') { if (state.auto) setAuto(false); go(state.page - 1, 'key'); }
   });
   var tx = null;
   $('frame').addEventListener('touchstart', function (e) { tx = e.changedTouches[0].clientX; }, { passive: true });

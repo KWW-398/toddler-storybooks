@@ -192,3 +192,27 @@ test('a late model closes without restarting detection after pagehide', async ()
   assert.equal(g.state().phase, 'paused');
   g.stopped();
 });
+
+test('Show Me logs fallback and found/skip/parent outcomes without frame data', async () => {
+  const g = game({mode: 'objects'});
+  const events = require('../analytics-fixture.cjs')(g.win, 'show-me');
+  g.element('sayBack').checked = false;
+  await g.click('startBtn');
+  for (let i = 0; i < 8; i++) await g.frame();
+  await g.frame(1000);
+  await g.key('ArrowRight');
+  await g.click('parentHelp');
+  await g.frame(1000);
+  await g.key('ArrowRight');
+  const results = events('show_me').filter(e => e.action !== 'start');
+  assert.deepEqual(results.map(e => [e.action, e.target, e.found_count]), [
+    ['fallback', 'car', 0], ['found', 'red', 1], ['skipped', 'blue', 1],
+    ['parent', 'yellow', 2], ['skipped', 'green', 2], ['complete', undefined, 2]
+  ]);
+  assert.equal(results[0].reason, 'model');
+  assert.equal(results[1].round, 1);
+  assert.equal(results[1].elapsed_ms, 800);
+  assert.equal(results[1].say_back, false);
+  assert.doesNotMatch(JSON.stringify(results), /data:image|videoWidth|canvas|srcObject|landmarks/i);
+  g.stopped();
+});

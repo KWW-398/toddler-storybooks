@@ -22,6 +22,22 @@
   let runMode = mode;
   let micBlocked = false;
 
+  function logMetric(method, ...args) {
+    try {
+      const a = window.Analytics;
+      const sent = a && a[method](...args);
+      if (sent && sent.catch) sent.catch(() => {});
+    } catch (_) {}
+  }
+
+  function sessionEvent(action) {
+    logMetric('track', 'song_session', {
+      song: selected.id, mode: runMode, action,
+      line: Math.min(position.line + 1, selected.lines.length),
+      word_index: position.word + 1, answered: answered.size
+    });
+  }
+
   function lockChoices(locked) {
     for (const b of $('choices').children) b.disabled = locked;
     document.querySelectorAll('input[name=mode]').forEach(i => { i.disabled = locked; });
@@ -333,6 +349,10 @@
     $('character').textContent = w.emoji || selected.emoji;
     cue('Your turn!', '輪到你了', '🎤');
 
+    const blank = { song: selected.id, mode: runMode, line: position.line + 1,
+      word_index: i + 1, target: w.target };
+    const started = performance.now();
+    logMetric('track', 'song_blank', { ...blank, action: 'open' });
     let result;
     ctrl = RetryFlow.ask({
       target: w.target,
@@ -403,6 +423,11 @@
     });
     const mine = ctrl;
     result = await mine.promise;
+    logMetric('track', 'song_blank', { ...blank,
+      action: result.reason === 'cancelled' ? 'cancel' : 'result',
+      outcome: result.outcome, tries: result.tries,
+      elapsed_ms: Math.round(performance.now() - started)
+    });
     if (token !== generation) return null;
     ctrl = null;
     answered.add(position.line + ':' + i);
@@ -461,6 +486,7 @@
     } catch (err) {
       if (token !== generation) return;
       console.error(err);
+      sessionEvent('error');
       interrupt();
       setState('paused');
       $('pause').textContent = 'Resume';
@@ -475,6 +501,7 @@
   async function finishSong(token) {
     stopAudio();
     setState('done');
+    sessionEvent('complete');
     position = { line: selected.lines.length - 1, word: 0 };
     $('lyrics').textContent = 'You did it, friend!';
     $('nextLine').textContent = '小朋友唱完了！';
@@ -527,6 +554,7 @@
       if (token !== generation) return;
       position = { line: 0, word: 0 };
       answered = new Set();
+      sessionEvent('start');
       $('chooser').hidden = true;
       $('player').hidden = false;
       $('ending').hidden = true;
@@ -545,6 +573,7 @@
     } catch (err) {
       console.error(err);
       if (token !== generation) return;
+      sessionEvent('error');
       setState(previous);
       $('loadStatus').textContent = 'Could not start the song. Please try again. 無法開始播放，請再試一次。';
     } finally {
@@ -553,6 +582,7 @@
   }
 
   function goHome() {
+    if (!['home', 'loading', 'done'].includes(state)) sessionEvent('exit');
     interrupt();
     releaseWake();
     setState('home');
@@ -576,10 +606,12 @@
     if ($('player').hidden || ['done', 'home', 'loading'].includes(state)) return;
     if (state === 'paused') {
       ensureAudio();
+      sessionEvent('resume');
       $('pause').textContent = 'Pause';
       run();
       keepAwake();
     } else {
+      sessionEvent('pause');
       interrupt();
       resumePoint();
       setState('paused');
@@ -601,14 +633,15 @@
     run();
   }
 
-  function skip() {
+  function skip(method) {
     if ($('player').hidden || state === 'done' || state === 'home' || state === 'loading') return;
+    sessionEvent('skip');
     const wasPaused = state === 'paused';
     const ln = selected.lines[position.line];
     const current = position.word;
     if (ctrl) {
       stopAudio();
-      ctrl.skip();
+      ctrl.skip(method);
       return;
     }
     interrupt();
@@ -628,10 +661,10 @@
     restartFromPosition();
   }
 
-  function approve() {
+  function approve(method) {
     if (ctrl && state !== 'success' && !ctrl.getState().settled) {
       stopAudio();
-      ctrl.approve();
+      ctrl.approve(method);
     }
   }
 
@@ -644,8 +677,8 @@
     e.stopImmediatePropagation();
     if (e.repeat) return;
     if (e.key === 'ArrowRight') {
-      skip();
-    } else approve();
+      skip('key');
+    } else approve('key');
   }, true);
 
   document.addEventListener('keyup', e => {
@@ -653,8 +686,8 @@
     if (!$('player').hidden && (e.code === 'Space' || e.key === ' ')) e.preventDefault();
   }, true);
 
-  $('approve').addEventListener('click', approve);
-  $('skip').addEventListener('click', skip);
+  $('approve').addEventListener('click', () => approve('tap'));
+  $('skip').addEventListener('click', () => skip('tap'));
   $('start').addEventListener('click', startSong);
   $('again').addEventListener('click', startSong);
   $('back').addEventListener('click', goHome);
@@ -663,6 +696,7 @@
 
   window.addEventListener('pagehide', () => {
     if (state === 'loading') return goHome();
+    if (!['home', 'done'].includes(state)) sessionEvent('exit');
     interrupt(); releaseWake();
     if (!$('player').hidden && state !== 'done') {
       setState('paused');

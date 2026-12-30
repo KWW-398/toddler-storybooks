@@ -473,13 +473,24 @@
 
   function trackAnalytics(event, props) {
     try {
-      if (typeof window !== 'undefined' && window.Analytics) window.Analytics.track(event, props);
+      if (typeof window === 'undefined' || !window.Analytics) return;
+      var sent = window.Analytics.track(event, props);
+      if (sent && typeof sent.catch === 'function') sent.catch(function () {});
     } catch (_) {}
+  }
+
+  // A counter local to this document, never persisted as a user identifier.
+  var nextTurnId = 0;
+  function fullAnalytics() {
+    try {
+      var a = typeof window !== 'undefined' && window.Analytics;
+      return !!(a && typeof a.track === 'function' && (!a.fullEnabled || a.fullEnabled()));
+    } catch (_) { return false; }
   }
 
   // Progress is local and also works on pages without the analytics script.
   // Never retain a transcript. Only practice turns carry a vocabulary label.
-  function recordTurn(result) {
+  function recordTurn(result, growth) {
     if (typeof window === 'undefined') return;
     try {
       var storage = window.localStorage;
@@ -498,6 +509,7 @@
       var word = String((result.choice && result.choice.label) || result.chosen || result.target).trim().slice(0, 100);
       if (!word) return;
       append('wordGarden.v1', { word: word, pass_try: result.tries, outcome: outcome, t: now }, 2000);
+      if (growth) growth(word, outcome);
       window.dispatchEvent(new window.Event('wordgardenchange'));
     } catch (_) { /* Private browsing and full storage must not interrupt play. */ }
   }
@@ -950,6 +962,123 @@
       ? (window.SpeechRecognition || window.webkitSpeechRecognition || null)
       : null;
 
+    var parentMethod = null;
+    var data = null;
+
+    // The central analytics module filters vocabulary before queuing events.
+    // Keep numeric aggregates only. Never retain an audio buffer, recognition
+    // object, transcript history or device label in this instrumentation.
+    function voiceEvent(name, values) {
+      if (!data) return;
+      trackAnalytics(name, Object.assign({ turn_id: data.id, target: target, try: tryNumber }, values));
+    }
+    function elapsed() { return Math.max(0, Date.now() - data.started); }
+    function micEvent(source, state, error) {
+      if (!data || settled || ending) return;
+      if (source !== 'recognition') data.permission = state;
+      var info = { source: source, permission: state, elapsed_ms: elapsed() };
+      if (error) info.error = error;
+      voiceEvent('voice_mic', info);
+    }
+    function startMetrics() {
+      if (!fullAnalytics()) return;
+      try {
+        var choices = params.analyticsChoices || [];
+        var words = choices.map(function (c) { return c.label; });
+        var aliases = synonyms.slice();
+        data = {
+          id: ++nextTurnId, started: Date.now(), permission: useMic ? 'pending' : 'disabled',
+          words: words, aliases: aliases, firstListen: null, firstSound: null,
+          samples: 0, clipped: 0, sum: 0, peak: 0, floorSum: 0, min: Infinity, max: 0
+        };
+        voiceEvent('voice_start', {
+          choices: words.length ? words.slice() : [target], synonyms: aliases.slice(),
+          choice_synonyms: words.length ? choices.map(function (c) {
+            return Array.isArray(c.synonyms) ? c.synonyms.slice() : [];
+          }) : [aliases.slice()],
+          max_tries: currentSettings().maxTries, mic_requested: useMic
+        });
+        // A permissions query does not prompt. Never await it in the game,
+        // and never let a late, stale query overwrite an actual grant/denial.
+        if (useMic && typeof navigator !== 'undefined' && navigator.permissions) {
+          Promise.resolve(navigator.permissions.query({ name: 'microphone' })).then(function (p) {
+            if (data.permission === 'pending' && p && ['granted','denied','prompt'].indexOf(p.state) >= 0) {
+              micEvent('permissions', p.state);
+            }
+          }).catch(function () {});
+        }
+      } catch (_) { /* Optional APIs and settings may be blocked. */ }
+    }
+    function soundOnset() {
+      if (data && listening && !speakingAppAudio && data.firstSound === null && data.firstListen !== null) {
+        data.firstSound = Math.max(0, Date.now() - data.firstListen);
+      }
+    }
+    function sampleLevel(l) {
+      if (!listening || l.gated) return;
+      if (l.speaking) soundOnset();
+      data.samples++;
+      if (l.clipped) data.clipped++;
+      data.sum += l.rms;
+      data.peak = Math.max(data.peak, l.rms);
+      data.floorSum += l.noiseFloor;
+      data.min = Math.min(data.min, l.noiseFloor);
+      data.max = Math.max(data.max, l.noiseFloor);
+    }
+    // Emit the complete changed result list before routing. An early match
+    // or a page-turn command can synchronously stop the recognizer.
+    function resultMetrics(list, final, index, lang) {
+      if (!data) return;
+      try {
+        var alternatives = [];
+        for (var i = 0; i < list.length; i++) {
+          var item = list[i] || {};
+          var c = item.confidence;
+          alternatives.push({
+            transcript: typeof item === 'string' ? item : (typeof item.transcript === 'string' ? item.transcript : ''),
+            confidence: typeof c === 'number' && isFinite(c) && c >= 0 && c <= 1 ? c : null
+          });
+        }
+        voiceEvent('voice_result', {
+          alternatives: alternatives, is_final: !!final, elapsed_ms: elapsed(), result_index: index,
+          lang: ['en-US','zh-TW','zh-CN','en-GB'].indexOf(lang) >= 0 ? lang : 'other'
+        });
+      } catch (_) {}
+    }
+    function endMetrics(result) {
+      if (!data) return;
+      try {
+        var via = result.matchedVia || 'none';
+        if (via === 'story-word' && data.storyMatch) via = data.storyMatch;
+        var values = {
+          outcome: result.outcome, reason: result.reason, synonyms: data.aliases.slice(),
+          match_type: via.split(':')[0], score: result.outcome === 'parent' ? bestOverall.score : result.bestScore,
+          elapsed_ms: elapsed(), samples: data.samples, clipped_samples: data.clipped,
+          mic_permission: data.permission, vad_triggered: vadTriggeredAny
+        };
+        if (result.chosen) values.chosen = data.words[result.choiceIndex] || result.chosen;
+        if (data.firstSound !== null) values.first_sound_ms = data.firstSound;
+        if (data.samples) {
+          var round = function (n) { return Math.round(n * 100000) / 100000; };
+          values.rms_mean = round(data.sum / data.samples);
+          values.rms_peak = round(data.peak);
+          values.noise_floor_mean = round(data.floorSum / data.samples);
+          values.noise_floor_min = round(data.min);
+          values.noise_floor_max = round(data.max);
+        }
+        voiceEvent('voice_turn', values);
+      } catch (_) {}
+    }
+    function override(action, method) {
+      parentMethod = method === 'tap' || method === 'key' ? method : null;
+      var values = { action: action };
+      if (parentMethod) values.method = parentMethod;
+      voiceEvent('parent_override', values);
+    }
+    function gardenGrowth(word, outcome) {
+      voiceEvent('garden_growth', { word: word, outcome: outcome });
+    }
+
     var lastPhase = '';
     function emitState(phase, extra) {
       if (cancelled) return;
@@ -1001,7 +1130,7 @@
       helpButton.type = 'button';
       helpButton.textContent = 'Skip this turn · 家長跳過這一題';
       helpButton.style.cssText = 'position:fixed;right:12px;bottom:max(16px,env(safe-area-inset-bottom));z-index:2147483647;min-height:44px;padding:8px 14px;border:1px solid #345;border-radius:14px;background:white;color:#234;font:16px system-ui';
-      helpButton.onclick = controller.skip;
+      helpButton.onclick = function () { controller.skip('tap'); };
       document.body.appendChild(helpButton);
     }
 
@@ -1010,6 +1139,7 @@
       var r = rec;
       rec = null;
       if (r) {
+        if (data) { try { r.onsoundstart = r.onspeechstart = null; } catch (_) {} }
         r.onstart = r.onend = r.onresult = r.onerror = r.onnomatch = null;
         try { r.abort(); } catch (_) { try { r.stop(); } catch (_2) {} }
       }
@@ -1038,11 +1168,13 @@
       cleanup();
       result.outcome = { match: 'matched', 'voice-attempt-pass': 'sound-attempt',
         'parent-approved': 'parent', 'final-model': 'modeled', skipped: 'skipped' }[result.reason];
+      if (parentMethod) result.parentMethod = parentMethod;
+      endMetrics(result);
       // The story reader resolves choiceIndex to the actual label in onResult.
       try {
         if (typeof params.onResult === 'function') params.onResult(result);
       } finally {
-        recordTurn(result);
+        recordTurn(result, data && gardenGrowth);
         resolvePromise(result);
       }
     }
@@ -1099,10 +1231,20 @@
         rec.continuous = false;
         rec.interimResults = true;
         rec.maxAlternatives = 5;
+        if (data) {
+          try {
+            rec.onsoundstart = rec.onspeechstart = function () { if (rec === mine) soundOnset(); };
+          } catch (_) { /* VAD can still detect the first sound. */ }
+        }
         rec.onresult = function (ev) {
           if (rec !== mine || fatalAsr || !listening || speakingAppAudio || cancelled) return;
           var results = ev.results;
           var from = typeof ev.resultIndex === 'number' ? ev.resultIndex : 0;
+          if (data) {
+            for (var n = from; n < results.length; n++) {
+              resultMetrics(results[n], results[n].isFinal, n, mine.lang);
+            }
+          }
           for (var i = from; i < results.length; i++) {
             var r = results[i];
             var alts = [];
@@ -1120,6 +1262,7 @@
         rec.onerror = function (ev) {
           if (rec !== mine || fatalAsr) return;
           var er = ev && ev.error;
+          micEvent('recognition', er === 'not-allowed' || er === 'service-not-allowed' ? 'denied' : 'unknown', er || 'other');
           if (er === 'language-not-supported' && params.langs && mine.lang !== 'en-US') {
             disabledLangs[mine.lang] = true;
             langIndex = 0;
@@ -1141,7 +1284,9 @@
         };
         rec.start();
       } catch (err) {
-        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) recognitionError('not-allowed');
+        var denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+        micEvent('recognition', denied ? 'denied' : 'unknown', (err && err.name) || 'other');
+        if (denied) recognitionError('not-allowed');
         emitDebug({ type: 'asr-start-failed', error: String(err) });
       }
     }
@@ -1263,6 +1408,7 @@
       if (typeof params.evaluate === 'function') {
         var evl = params.evaluate(texts, isFinal, tryNumber, threshold) || {};
         if (evl.wait) return;
+        if (data) data.storyMatch = evl.matchType;
         if (evl.accept) {
           if (evl.accept !== target) chosenTarget = evl.accept; else chosenTarget = null;
           chosenIndex = evl.index;
@@ -1380,6 +1526,7 @@
       clearTimers();
       currentTryBest = { score: 0, transcript: '', via: 'none' };
       listening = true;
+      if (data && data.firstListen === null) data.firstListen = Date.now();
 
       var s = currentSettings();
       var threshold = getThresholdForTry(tryNumber, s);
@@ -1431,7 +1578,7 @@
         cancelled = true;
         settled = true;
         cleanup();
-        resolvePromise({
+        var result = {
           passed: false,
           reason: 'cancelled',
           outcome: 'skipped',
@@ -1441,10 +1588,13 @@
           matchedVia: bestOverall.via,
           target: target,
           vadTriggered: vadTriggeredAny
-        });
+        };
+        endMetrics(result);
+        resolvePromise(result);
       },
-      skip: function () {
+      skip: function (method) {
         if (settled) return;
+        override('skip', method);
         finish({
           passed: true,
           reason: 'skipped',
@@ -1456,14 +1606,16 @@
           vadTriggered: vadTriggeredAny
         });
       },
-      approve: function () {
+      approve: function (method) {
         if (settled || ending || parentApproved) return;
+        override('approve', method);
         parentApproved = true;
         clearTimers();
         handleMatch(1, bestOverall.transcript, 'parent', 'parent-approved');
       },
       // Deterministic test hooks for headless Chrome & unit tests
       simulateRecognition: function (alternatives, isFinal) {
+        if (data && listening && !speakingAppAudio && !settled) resultMetrics(alternatives, isFinal !== false, 0, currentLang());
         handleRecognitionAlts(alternatives, isFinal !== false);
       },
       simulateVad: function (info) {
@@ -1483,6 +1635,7 @@
     };
 
     activeSession = controller;
+    startMetrics();
 
     // Kick off session: init VAD (if useMic), speak initial prompt, then start Try 1
     (async function run() {
@@ -1494,6 +1647,7 @@
           useUnlockedAudio: !!params.storyMode,
           tolerateShouting: !!params.storyMode,
           onLevel: function (l) {
+            if (data) sampleLevel(l);
             if (!cancelled && !settled && typeof params.onVadLevel === 'function') params.onVadLevel(l);
           },
           onAttempt: handleVadAttempt,
@@ -1505,6 +1659,7 @@
         helpTimer = setTimeout(offerSkip, 800);
         permissionTimer = setTimeout(function () {
           if (settled || ending) return;
+          micEvent('vad', 'timeout', 'timeout');
           emitDebug({ type: 'vad-timeout' });
           if (typeof params.onVadInit === 'function') params.onVadInit(false, 'timeout');
           completeTurn(); // stop() will also dispose any late permission grant
@@ -1512,9 +1667,11 @@
         var vadOk = await vad.start();
         clearPermission();
         if (ending || cancelled || settled) return;
+        var refused = micError === 'NotAllowedError' || micError === 'PermissionDeniedError' || micError === 'SecurityError';
+        micEvent('vad', vadOk ? 'granted' : (refused ? 'denied' : 'unavailable'), vadOk ? null : micError || 'NotSupported');
         emitDebug({ type: 'vad-init', ok: vadOk });
         if (typeof params.onVadInit === 'function') params.onVadInit(vadOk, micError);
-        if (!vadOk && (micError === 'NotAllowedError' || micError === 'PermissionDeniedError' || micError === 'SecurityError')) {
+        if (!vadOk && refused) {
           recognitionError('not-allowed');
           return;
         }

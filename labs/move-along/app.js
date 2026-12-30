@@ -188,8 +188,26 @@ async function onStart() {
   raf = requestAnimationFrame(loop);
 }
 
+function logMetric(method, ...args) {
+  try {
+    const a = window.Analytics;
+    const sent = a && a[method](...args);
+    if (sent && sent.catch) sent.catch(() => {});
+  } catch (_) {}
+}
+
+let moveStarted = 0;
+function logMove(action) {
+  logMetric('track', 'gesture', {
+    gesture: G.MOVES[state.idx].id, action, during_demo: state.phase === 'demo',
+    hints: state.hints, manual: !state.stream, elapsed_ms: Date.now() - moveStarted
+  });
+}
+
 function hint() {
   state.hints++;
+  // One missed response per hint window, never one per camera frame.
+  logMove('missed');
   audio('h_' + G.MOVES[state.idx].id);
   if (state.hints < 3) later(HINT_AFTER_MS, hint);
 }
@@ -199,6 +217,8 @@ function nextMove() {
   const m = G.MOVES[state.idx];
   state.phase = 'demo';
   state.hints = 0;
+  moveStarted = Date.now();
+  logMove('start');
   state.detector = new G.Detector(m.id);
   setRing(0, false);
   setSunny(m.id);
@@ -214,6 +234,7 @@ function succeed(how) {
   if (!playing()) return;
   clearTimeout(timer);
   const m = G.MOVES[state.idx];
+  logMove(how === 'camera' ? 'detected' : 'parent');
   state.phase = 'success';
   state.results[state.idx] = how;
   if (state.idx === G.MOVES.length - 1) stopCamera(); // don't wait for the last cheer
@@ -227,6 +248,7 @@ function succeed(how) {
 function skip() {
   if (state.phase === 'framing' || state.phase === 'found') return nextMove();
   if (!playing()) return;
+  logMove('skipped');
   state.results[state.idx++] = 'skipped';
   renderStars();
   nextMove();
@@ -322,6 +344,7 @@ $('startBtn').addEventListener('click', onStart);
 $('manualDone').addEventListener('click', () => succeed('parent-key'));
 $('manualSkip').addEventListener('click', skip);
 function onHide() {
+  if (playing()) logMove('exit');
   if (state.phase !== 'idle') setCue('Play again?', '再玩一次？');
   stopGame();
 }

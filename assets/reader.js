@@ -1,6 +1,9 @@
 /* Voice-controlled read-along reader. Book data comes from window.BOOK (book.js). */
 (function () {
   'use strict';
+  function usage(method, ...args) {
+    try { window.Analytics?.[method]?.(...args); } catch (_) {}
+  }
 
   var BOOK = window.BOOK;
   if (!BOOK || !BOOK.pages || !BOOK.pages.length) { return; }
@@ -359,7 +362,7 @@
         var n = nextOf(idx);
         if (n < 0) return;
         dbg('video: continuing to ' + (pages[n].id || n));
-        show(n);
+        show(n, false, 'auto', 'next');
       }, HOLD_MS);
     }
     vid.preload = 'auto';
@@ -490,10 +493,20 @@
   if (window.ResizeObserver) { try { new ResizeObserver(layoutVideo).observe(frame); } catch (e) {} }
 
   // ---------- navigation ----------
-  function show(i, keepHistory) {
+  function answerMethod(result) {
+    if (result.outcome === 'parent') return result.parentMethod || 'key';
+    if (result.outcome === 'modeled') return 'auto';
+    if (result.outcome === 'skipped') return 'tap';
+    return 'voice';
+  }
+  function show(i, keepHistory, method, direction) {
     i = Math.max(0, Math.min(pages.length - 1, i));
     if (HOLD) resetHold();
     if (BRANCH && started && !keepHistory && i !== idx) hist.push(idx);
+    if (i !== idx && method) {
+      usage('track', 'page_turn', { from_page: idx + 1, to_page: i + 1, method,
+        direction: direction || (i === idx + 1 ? 'next' : 'jump') });
+    }
     idx = i;
     if (BRANCH) updateChoiceUI();
     setTimeout(highlightVerb, 0);
@@ -502,33 +515,33 @@
     prevBtn.disabled = BRANCH ? hist.length === 0 : idx === 0;
     nextBtn.disabled = BRANCH ? (nextOf(idx) < 0 && !isChoice(idx)) : idx === pages.length - 1;
     updateDots();
-    if (window.Analytics) window.Analytics.page(idx + 1, HAS_VIDEO ? 'video' : 'picture', BRANCH ? !isChoice(idx) && nextOf(idx) < 0 : idx === pages.length - 1);
+    usage('page', idx + 1, HAS_VIDEO ? 'video' : 'picture', BRANCH ? !isChoice(idx) && nextOf(idx) < 0 : idx === pages.length - 1);
     playPage();
     if (!(vid && videoNarrates(idx))) updateVideo(true);
   }
-  function goNext() {
+  function goNext(method = 'tap') {
     if (BRANCH) {
       if (isChoice(idx)) { promptChoice(); return false; }   // never pick a branch silently
       var n = nextOf(idx);
-      if (n >= 0) { show(n); return true; }
+      if (n >= 0) { show(n, false, method, 'next'); return true; }
       flashMsg('The End!\n故事結束！'); return false;
     }
-    if (idx < pages.length - 1) { show(idx + 1); return true; } flashMsg('The End!\n故事結束！'); return false;
+    if (idx < pages.length - 1) { show(idx + 1, false, method, 'next'); return true; } flashMsg('The End!\n故事結束！'); return false;
   }
-  function goPrev() {
+  function goPrev(method = 'tap') {
     if (BRANCH) {
       if (!hist.length) return false;
-      show(hist.pop(), true); return true;
+      show(hist.pop(), true, method, 'back'); return true;
     }
-    if (idx > 0) { show(idx - 1); return true; } return false;
+    if (idx > 0) { show(idx - 1, false, method, 'back'); return true; } return false;
   }
-  function choose(k) {
+  function choose(k, method = 'tap') {
     if (!isChoice(idx)) return false;
     var opt = pages[idx].choice[k];
     var t = pageIndex(opt.to);
     if (t < 0) return false;
     flashMsg(opt.label + '!');
-    show(t);
+    show(t, false, method, 'jump');
     return true;
   }
   function promptChoice() {
@@ -579,8 +592,8 @@
   document.addEventListener('keydown', function (e) {
     if (!started) return;
     if (e.key === ' ' && e.target.id === 'fullscreenBtn') return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goNext(); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPrev(); }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); goNext('key'); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPrev('key'); }
     else if (e.key === ' ' || e.key === 'r') { e.preventDefault(); replayPage(); }
   });
 
@@ -648,8 +661,14 @@
     var vb0 = $('voices');
     if (vb0) vb0.classList.toggle('overridden', elevenOn);
   }
+  function trackNarration() {
+    var selected = HAS_ELEVEN ? (elevenOn ? 'ElevenLabs' : 'Original') :
+      ({ female: 'Mama', male: 'Papa', grok: 'Grok' })[voice] || 'Other';
+    usage('track', 'narration_choice', { voice: selected });
+  }
   function setEleven(on, replay) {
     elevenOn = !!on;
+    trackNarration();
     try { localStorage.setItem(ELEVEN_KEY, elevenOn ? 'elevenlabs' : 'original'); } catch (e) {}
     markEleven();
     dbg('narration -> ' + (elevenOn ? 'elevenlabs' : 'original'));
@@ -671,6 +690,7 @@
         try { localStorage.setItem(ELEVEN_KEY, 'original'); } catch (e) {}
         markEleven();
       }
+      trackNarration();
       dbg('voice -> ' + voice);
       if (started) { playPage(); if (!(vid && videoNarrates(idx))) updateVideo(true); }
     });
@@ -910,6 +930,7 @@
     rec.onaudiostart = function () { recRunning = true; recStarting = false; updateListen(); };
     rec.onresult = function (ev) {
       if (mode === 'off') return;
+      usage('recognition', ev, 'commands');
       var results = ev.results;
       var from = typeof ev.resultIndex === 'number' ? ev.resultIndex : 0;
       // Look at the changed results and everything after them (interim and final alike).
@@ -952,6 +973,7 @@
     };
     rec.onerror = function (ev) {
       var err = ev && ev.error;
+      usage('micError', err, 'commands');
       recStarting = false;
       dbg('recognition error: ' + err);
       if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
@@ -1033,6 +1055,7 @@
     recStarting = true;
     try { r.start(); dbg('start() called'); }
     catch (e) {
+      usage('micError', e.name, 'commands');
       if (e.name === 'NotAllowedError' || e.name === 'SecurityError') micUnavailable(false);
       else if (e.name === 'NotFoundError' || e.name === 'NotReadableError') micUnavailable(true);
       else startFailed('threw ' + e.name);
@@ -1068,7 +1091,7 @@
     updateListen();
   }
 
-  function handleCommand(cmd) {
+  function handleCommand(cmd, method = 'voice') {
     lastAct = { cmd: cmd, time: Date.now() };
     if (cmd === 'home') {
       setMode('off');
@@ -1090,28 +1113,28 @@
       if (!v) return;
       flashMsg(v.verb.charAt(0).toUpperCase() + v.verb.slice(1) + '!\n' + v.zh);
       if (idx === v.page) replayPage();   // same verb again: say the sentence again
-      else show(v.page);
+      else show(v.page, false, method);
       return;
     }
-    if (BRANCH && cmd.indexOf('choice:') === 0) { choose(parseInt(cmd.slice(7), 10)); return; }
+    if (BRANCH && cmd.indexOf('choice:') === 0) { choose(parseInt(cmd.slice(7), 10), method); return; }
     if (BRANCH && cmd === 'next') {
       if (isChoice(idx)) { promptChoice(); if (mode === 'turn') scheduleRec(350); return; }
       flashMsg('Next page!\n下一頁！');
-      goNext();
+      goNext(method);
       return;
     }
     if (BRANCH && cmd === 'prev') {
       flashMsg('Previous page!\n上一頁！');
-      if (!goPrev()) show(idx, true);
+      if (!goPrev(method)) show(idx, true);
       return;
     }
     if (cmd === 'next') {
       flashMsg('Next page!\n下一頁！');
-      if (idx < pages.length - 1) show(idx + 1);
+      if (idx < pages.length - 1) show(idx + 1, false, method, 'next');
       else { stopAudio(); flashMsg('The End!\n故事結束！'); if (mode === 'turn') scheduleRec(1800); }
     } else {
       flashMsg('Previous page!\n上一頁！');
-      if (idx > 0) show(idx - 1); else { show(0); }
+      if (idx > 0) show(idx - 1, false, method, 'back'); else { show(0); }
     }
   }
 
@@ -1206,7 +1229,7 @@
         if (!started) return;
         dbg('verb button: ' + v.verb);
         lastAct = { cmd: 'verb:' + v.verb, time: Date.now() };
-        handleCommand('verb:' + v.verb);
+        handleCommand('verb:' + v.verb, 'tap');
       });
       verbBtns[v.verb] = b;
       verbBar.appendChild(b);
@@ -1304,7 +1327,7 @@
       corner.addEventListener('click', function (e) {
         e.stopPropagation();
         var now = Date.now();
-        if (now - lastTap < 800) { lastTap = 0; approve(); }
+        if (now - lastTap < 800) { lastTap = 0; approve('tap'); }
         else lastTap = now;
       });
       ['touchstart', 'touchend'].forEach(function (name) {
@@ -1445,6 +1468,7 @@
         mine = window.RetryFlow.ask({
           target: target.verb,
           synonyms: synonymsFor(target),
+          analyticsChoices: VERBS.map(function (v) { return { label: v.verb }; }),
           // The recorded narration says "Momo is jumping!", not the bare action word,
           // so model the exact word with RetryFlow's slow English voice.
           modelText: cap(target.verb) + '! ' + cap(target.verb) + '!',
@@ -1498,7 +1522,7 @@
             corner.hidden = true;
             if (!res.passed || idx !== pageAtStart || mode === 'off') { updateListen(); return; }
             var v = verbByName(res.chosen || res.target) || target;
-            handleCommand('verb:' + v.verb);
+            handleCommand('verb:' + v.verb, answerMethod(res));
             if (res.reason === 'final-model') flashMsg(cap(v.verb) + '!\n' + v.zh);
             else flashMsg('Yay! ' + cap(v.verb) + '!\n' + v.zh);
             corner.hidden = !(mode !== 'off' && targetVerb());
@@ -1518,16 +1542,17 @@
         }
         return target.verb;
       }
-      function approve() {
+      function approve(method = 'key') {
         if (!started) return;
         var target = targetVerb();
         if (!target) return;
         if (ctrl) {
-          ctrl.approve();
+          ctrl.approve(method);
           return;
         }
         if (mode === 'off') {
-          handleCommand('verb:' + target.verb);
+          usage('track', 'parent_override', { action: 'approve', method, try: 1, target: target.verb });
+          handleCommand('verb:' + target.verb, method);
           return;
         }
         // During narration: stop reading and count the next action as said.
@@ -1536,7 +1561,7 @@
         questionDoneIdx = idx;
         ready = true;
         start();
-        if (ctrl) ctrl.approve();
+        if (ctrl) ctrl.approve(method);
       }
 
       document.addEventListener('keydown', function (e) {
@@ -1672,7 +1697,7 @@
             onResult: function (res) {
               if (ctrl !== mine) return;
               ctrl = null;
-              if (idx === pageAt && res.passed) choose(res.choiceIndex);
+              if (idx === pageAt && res.passed) choose(res.choiceIndex, answerMethod(res));
             }
           });
           ctrl = mine;
@@ -1684,7 +1709,7 @@
           window.StoryVoice.showCommands({
             label: 'Next / Back',
             position: 'bottom',
-            onApprove: nextOf(idx) >= 0 ? function () { goNext(); } : null
+            onApprove: nextOf(idx) >= 0 ? function (method) { goNext(method || 'key'); } : null
           });
         }
         return false;
@@ -1723,6 +1748,7 @@
     unlockWebAudio();
     if (MOMO && withMic) window.RetryFlow.unlockAudio();
     show(0);
+    trackNarration();
     // Keep recognition inside the Start gesture.
     if (withMic && supported) setMode('always');
     else updateListen();

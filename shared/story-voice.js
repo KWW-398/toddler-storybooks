@@ -43,7 +43,7 @@ box.innerHTML =
     corner.addEventListener('click', function (e) {
       e.stopPropagation();
       var now = Date.now();
-      if (now - lastTap < 800) { lastTap = 0; approve(); } else lastTap = now;
+      if (now - lastTap < 800) { lastTap = 0; approve('tap'); } else lastTap = now;
     });
     ['pointerdown','pointerup','touchstart','touchend','click'].forEach(function (name) {
       corner.addEventListener(name, function (e) { e.stopPropagation(); }, { passive: name.indexOf('touch') === 0 || name.indexOf('pointer') === 0 });
@@ -119,7 +119,7 @@ box.innerHTML =
         var ex = o.exact(texts[i], i, isFinal);
         if (ex === -2) return { wait: true };
         if (typeof ex === 'number' && ex >= 0) {
-          return { accept: choices[ex].label, index: ex, transcript: texts[i], score: 1 };
+          return { accept: choices[ex].label, index: ex, transcript: texts[i], score: 1, matchType: 'exact' };
         }
       }
     }
@@ -128,24 +128,24 @@ box.innerHTML =
       var label = cleanLabel(c.label);
       var syn = (c.synonyms || []).filter(Boolean);
       var target = hasCJK(label) ? '' : label;
-      var sc = 0, tr = '';
+      var sc = 0, tr = '', via = 'none';
       if (target) {
         var r = RF.scoreAttempt(texts, target, syn);
-        sc = r.score; tr = r.bestTranscript;
+        sc = r.score; tr = r.bestTranscript; via = r.matchedVia;
       }
       texts.forEach(function (t) {
         var nt = normalize(t);
         if (!nt) return;
-        [label].concat(syn).forEach(function (w) {
+        [label].concat(syn).forEach(function (w, wi) {
           var nw = normalize(cleanLabel(w));
           if (!nw) return;
-          if (nt === nw) { sc = 1; tr = t; return; }
-          if (hasCJK(nw) && (nw.length > 1 ? nt.indexOf(nw) >= 0 : nt === nw)) { sc = 1; tr = t; }
+          if (nt === nw) { sc = 1; tr = t; via = wi ? 'synonym' : 'exact'; return; }
+          if (hasCJK(nw) && (nw.length > 1 ? nt.indexOf(nw) >= 0 : nt === nw)) { sc = 1; tr = t; via = wi ? 'synonym' : 'exact'; }
         });
       });
       if (sc > best.score) {
         second = best.score;
-        best = { score: sc, index: ci, transcript: tr };
+        best = { score: sc, index: ci, transcript: tr, matchType: via };
       } else if (sc > second) second = sc;
     });
 
@@ -168,17 +168,17 @@ box.innerHTML =
     var ambiguous = choices.length > 1 && best.score < 1 && second >= threshold && threshold > 0 && best.score - second < .12;
     if (best.index >= 0 && threshold > 0 && best.score >= threshold && !ambiguous) {
       if (!isFinal && o.finalOnly) return { wait: true };
-      return { accept: choices[best.index].label, index: best.index, transcript: best.transcript, score: best.score };
+      return { accept: choices[best.index].label, index: best.index, transcript: best.transcript, score: best.score, matchType: best.matchType };
     }
     return {
-      score: best.score,
+      score: best.score, matchType: best.matchType,
       finalChoice: best.index >= 0 && best.score >= .42 ? best.index : null
     };
   }
 
-  function approve() {
+  function approve(method) {
     if (activeCtrl && !activeCtrl.getState().settled) {
-      activeCtrl.approve();
+      activeCtrl.approve(method);
       return true;
     }
     return false;
@@ -213,6 +213,7 @@ box.innerHTML =
     var params = {
       target: target,
       synonyms: choices[0].synonyms || [],
+      analyticsChoices: choices,
       modelText: model,
       promptText: o.promptText || ('Can you say ' + cleanLabel(target) + '?'),
       skipPrompt: o.skipPrompt !== false,
@@ -295,7 +296,7 @@ box.innerHTML =
     var wrapped = {
       prompt: undefined,
       promise: ctrl.promise,
-      approve: function () { ctrl.approve(); },
+      approve: function (method) { ctrl.approve(method); },
       cancel: function () {
         if (finished) return;
         finished = true;
@@ -367,20 +368,26 @@ box.innerHTML =
     if (document.querySelector('dialog[open]')) return;
     var tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
-    if (activeCtrl) {
+    if (activeCtrl || (monitor && monitorApprove)) {
       e.preventDefault(); e.stopImmediatePropagation();
-      if (!e.repeat) approve();
-    } else if (monitor && monitorApprove) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (!e.repeat) monitorApprove();
+      if (!e.repeat) approve('key');
     }
   }, true);
 
   // Corner approval for command-only pages.
   var baseApprove = approve;
-  approve = function () {
-    if (baseApprove()) return true;
-    if (monitor && monitorApprove) { monitorApprove(); return true; }
+  approve = function (method) {
+    if (baseApprove(method)) return true;
+    if (monitor && monitorApprove) {
+      try {
+        var sent = window.Analytics && window.Analytics.track('parent_override', {
+          target: 'next / back', try: 1, action: 'approve', method: method === 'tap' ? 'tap' : 'key'
+        });
+        if (sent && typeof sent.catch === 'function') sent.catch(function () {});
+      } catch (_) {}
+      monitorApprove(method);
+      return true;
+    }
     return false;
   };
 
@@ -395,7 +402,7 @@ box.innerHTML =
     ask: start,
     stop: stop,
     stopAll: function () { stop(); stopMonitor(); },
-    approve: function () { return approve(); },
+    approve: function (method) { return approve(method); },
     showCommands: showCommands,
     stopMonitor: stopMonitor,
     unlock: unlock,

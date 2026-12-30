@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  function usage(method, ...args) {
+    try { window.Analytics?.[method]?.(...args); } catch (_) {}
+  }
   const $ = id => document.getElementById(id);
   const data = window.PICNIC, mic = window.PicnicMic;
   const synth = window.speechSynthesis;
@@ -51,7 +54,7 @@
     $('only').checked=params.get('only')==='1';
     $('description').textContent=data[mode][first].chapter+($('only').checked?' · This chapter only':' · Start here');
   }
-  for (const b of $('modes').children) b.onclick = () => {selectMode(b.dataset.mode);if(window.Analytics)window.Analytics.track('settings_change',{key:'picnicMode',value:mode});};
+  for (const b of $('modes').children) b.onclick = () => {selectMode(b.dataset.mode);usage('track', 'settings_change',{key:'picnicMode',value:mode});};
 
   // Four five-syllable phrases. The same little tune comes back in each verse.
   const notes=[[64,64,67,69,67],[64,62,60,62,64],[69,67,64,62,67],[65,64,62,59,60]];
@@ -293,9 +296,9 @@
             if(cmd==='home')home();
             else if(cmd==='off')toggleMic();
             else if(cmd==='pause')pauseToggle();
-            else if(cmd==='start')show(firstIndex());
-            else if(cmd==='next')move(1);
-            else if(cmd==='back')move(-1);
+            else if(cmd==='start')show(firstIndex(),false,false,'voice','restart');
+            else if(cmd==='next')move(1,'voice');
+            else if(cmd==='back')move(-1,'voice');
             else if(cmd==='again')show(pageIndex);
           };
         }
@@ -327,9 +330,9 @@
           else if (cmd==='home') home();
           else if (cmd==='off') toggleMic();
           else if (cmd==='pause') pauseToggle();
-          else if (cmd==='start') show(first);
-          else if (cmd==='next') move(1);
-          else if (cmd==='back') move(-1);
+          else if (cmd==='start') show(first,false,false,'voice','restart');
+          else if (cmd==='next') move(1,'voice');
+          else if (cmd==='back') move(-1,'voice');
           else if (cmd==='again') show(pageIndex);
           return true;
         }
@@ -412,24 +415,30 @@
     phase='between';
     if (!auto()) controls();
     listen(()=>{
-      if (auto()) later(()=>move(1),replied?1400:mode==='song'?1350:2400);
+      if (auto()) later(()=>move(1,'auto'),replied?1400:mode==='song'?1350:2400);
     });
   }
   function finish() {
-    if(window.Analytics)window.Analytics.complete();
+    usage('complete');
     hush();clearTurn();completed=true;phase='end';updateMic();
     controls(false);$('finish').hidden=false;$('caps').hidden=true;
     listen();
     later(()=>{mic.stop();enabled=listening=false;updateMic();},15000);
   }
-  function show(index,zhOnly=false,primeMic=false) {
+  function show(index,zhOnly=false,primeMic=false,method,direction) {
     hush();clearTurn();completed=false;setPaused(false);
     $('finish').hidden=$('caps').hidden=true;notice('');updateMic();
-    pageIndex=Math.max(first,Math.min(last,index));
+    const next=Math.max(first,Math.min(last,index));
+    if (active && method && (next!==pageIndex || direction==='restart')) {
+      usage('track', 'page_turn', { from_page:pageIndex+1, to_page:next+1, method,
+        direction:direction || (next<pageIndex?'back':'next') });
+      if (direction==='restart') usage('open','picture',null,true);
+    }
+    pageIndex=next;
     const p=current();
     $('art').src=file(p.pic);$('art').alt=data.alt[p.pic];
     $('location').textContent=names[mode]+' · '+(pageIndex-first+1)+' / '+(last-first+1);
-    if(active&&window.Analytics)window.Analytics.page(pageIndex+1,'picture',false);
+    if(active)usage('page', pageIndex+1,'picture',false);
     $('progress').style.width=100*(pageIndex-first+1)/(last-first+1)+'%';
     if (pageIndex<last) (new Image()).src=file(data[mode][pageIndex+1].pic);
     controls(false);
@@ -439,12 +448,12 @@
     const say=()=>read(lines,()=>mode==='song' && !zhOnly ? playLine(p,ready) : ready(),zhOnly);
     if (primeMic) prime(say);else say();
   }
-  function move(delta) {
+  function move(delta,method='tap') {
     if (delta>0 && pageIndex===last) {
       if (completed) return cover();
       return finish();
     }
-    show(pageIndex+delta);
+    show(pageIndex+delta,false,false,method);
   }
   function toggleMic() {
     if (enabled) {
@@ -492,7 +501,7 @@
   }
   function home() {stop();location.assign('../../');}
   function cover() {
-    if(window.Analytics)window.Analytics.close();
+    usage('close');
     stop();
     if (fullscreenUI) fullscreenUI.showControls();
     document.body.classList.remove('reading');
@@ -541,7 +550,7 @@
         selectMode(draft);first=i;
         if ($('only').checked) last=j;
         closePanel(false);
-        if (active) {unlockSound();show(first);}
+        if (active) {unlockSound();show(first,false,false,'tap','jump');}
         else {
           $('description').textContent=p.chapter+($('only').checked?' · This chapter only':' · Start here');
           $('start').focus({preventScroll:true});
@@ -586,13 +595,13 @@
   };
   for (const key of prefs) $(key).onchange=()=>{
     try {localStorage.setItem('woodlandPicnic.'+key,$(key).value);} catch (_) {}
-    if(window.Analytics)window.Analytics.track('settings_change',{key:key,value:$(key).value});
+    usage('track', 'settings_change',{key:key,value:$(key).value});
   };
   bind('bookCover',()=>{closePanel(false);cover();});
   bind('home shelfEnd',home);
   bind('pause',pauseToggle);bind('mic',toggleMic);
   bind('next',()=>move(1));bind('back',()=>move(-1));
-  bind('repeat',()=>show(pageIndex));bind('restart',()=>show(first));
+  bind('repeat',()=>show(pageIndex));bind('restart',()=>show(first,false,false,'tap','restart'));
   bind('translate',()=>show(pageIndex,true));
   bind('reply target',e=>{e.stopPropagation();answer();});
   $('reader').onclick=e=>{
@@ -612,7 +621,7 @@
   },{passive:false});
   document.addEventListener('keydown',e=>{
     if (!active||$('sheet').open||e.altKey||e.ctrlKey||e.metaKey) return;
-    const handler={ArrowLeft:()=>move(-1),ArrowRight:()=>move(1),Home:home,
+    const handler={ArrowLeft:()=>move(-1,'key'),ArrowRight:()=>move(1,'key'),Home:home,
       r:()=>show(pageIndex),Escape:()=>{if(fullscreenUI)fullscreenUI.showControls();},Tab:()=>controls(),' ':pauseToggle}[e.key];
     if (typeof handler!=='function'||(e.key===' '&&e.target.closest('button'))) return;
     if (e.key!=='Tab')e.preventDefault();

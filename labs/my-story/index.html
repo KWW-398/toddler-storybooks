@@ -8,6 +8,8 @@
 <meta name="theme-color" content="#fff8e8">
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="style.css?v=1">
+<script defer src="../../shared/analytics-config.js?v=an3"></script>
+<script defer src="../../shared/analytics.js?v=an3"></script>
 </head>
 <body>
 <header class="top">
@@ -52,8 +54,8 @@
       <div class="field">
         <label for="nickname">Nickname <span class="opt">optional · 可不填</span> <span lang="zh-Hant">暱稱</span></label>
         <input id="nickname" maxlength="16" placeholder="Leave blank to say “Friend” · 空白就叫 Friend">
-        <p class="hint">Optional. If you leave it blank, the story says “Friend” (小朋友). A nickname stays only in this browser and is never sent anywhere.<br>
-          <span lang="zh-Hant">可不填。空白時故事會稱呼「Friend」（小朋友）。暱稱只會留在這個瀏覽器裡，不會傳到任何地方。</span></p>
+        <p class="hint">Optional. If you leave it blank, the story says “Friend” (小朋友). Analytics excludes the nickname.<br>
+          <span lang="zh-Hant">可不填。空白時故事會稱呼「Friend」（小朋友）。分析資料不包含暱稱。</span></p>
       </div>
       <p id="formError" class="error" role="alert" hidden></p>
       <button class="big" type="submit">✨ Make my story <span lang="zh-Hant">做故事</span></button>
@@ -66,8 +68,8 @@
 
     <details class="privacy">
       <summary>Privacy note for parents · <span lang="zh-Hant">給家長的隱私說明</span></summary>
-      <p>This prototype makes the story <strong>inside your browser</strong> from story templates. What you type (toy, place, word, nickname) is <strong>not sent to any server</strong>. Saved stories are kept only in this browser's storage on this device, and you can delete them anytime from “My stories”. Pictures are drawn on the page, and narration uses your device's built-in voice.</p>
-      <p lang="zh-Hant">這個原型在<strong>您的瀏覽器裡</strong>用故事模板產生故事。您輸入的內容（玩具、地點、單字、暱稱）<strong>不會傳到任何伺服器</strong>。儲存的故事只留在這台裝置的這個瀏覽器裡，隨時可以在「我的故事」刪除。圖片在頁面上直接畫出，朗讀使用裝置內建的語音。</p>
+      <p>Stories are generated and saved in this browser. Full analytics sends built-in word choices and story text with a generic child and placeholders for custom terms. Nicknames, free text and saved files are excluded. Narration uses the browser’s speech service. <a href="../../privacy/">Privacy settings</a></p>
+      <p lang="zh-Hant">故事在本機瀏覽器產生和儲存。完整分析會傳送內建詞彙選項和故事文字，主角以「小朋友」代稱，自訂內容會以通用詞取代。暱稱、自由輸入的原文及儲存的檔案不會傳給分析服務。朗讀功能使用瀏覽器的語音服務。<a href="../../privacy/">隱私設定</a></p>
     </details>
   </section>
 
@@ -99,10 +101,8 @@
   </section>
 </main>
 
-<script src="../../shared/analytics-config.js?v=1"></script>
-<script src="../../shared/analytics.js?v=1"></script>
-<script src="stories.js?v=2"></script>
+<script src="stories.js?v=an3"></script>
 <script src="scenes.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=an3"></script>
 </body>
 </html>

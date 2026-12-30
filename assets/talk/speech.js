@@ -116,7 +116,7 @@ function storySpeech({report, reply, voiceChanged, question}) {
           onResult(res) {
             if (flow!==mine || ticket!==id) return;
             flow=null;
-            if (res.passed) q.choose(res.choiceIndex);
+            if (res.passed) q.choose(res.choiceIndex,res);
           }
         });
         flow=mine;
@@ -157,6 +157,7 @@ function storySpeech({report, reply, voiceChanged, question}) {
       r.onstart=ready; r.onaudiostart=ready;
       r.onresult=e=>{
         if (!valid() || prime) return;
+        try { window.Analytics?.recognition(e, canAnswer ? 'fallback' : 'commands'); } catch (_) {}
         if (!started) ready();
         clearTimeout(interimTimer);
         for (let i=e.resultIndex||0;i<e.results.length;i++) {
@@ -176,6 +177,7 @@ function storySpeech({report, reply, voiceChanged, question}) {
       r.onnomatch=()=>{ if (valid()&&!prime) retry(); };
       r.onerror=e=>{
         if (!valid()) return;
+        try { window.Analytics?.micError(e.error, canAnswer ? 'fallback' : 'commands'); } catch (_) {}
         if (!prime && (e.error==='no-speech'||e.error==='aborted')) return retry();
         const why=({'not-allowed':'Mic permission needed','service-not-allowed':'Speech unavailable',
           'audio-capture':'Mic unavailable','network':'Voice connection lost','language-not-supported':'English voice unavailable'})[e.error]||'Voice paused';
@@ -189,7 +191,10 @@ function storySpeech({report, reply, voiceChanged, question}) {
       };
       timeout=setTimeout(()=>{if (valid()) failMic('Tap to keep listening · 繼續聽');},prime?12000:4500);
       r.start();
-    } catch (_) {failMic('Mic paused · Tap Mic to try again');}
+    } catch (error) {
+      try { window.Analytics?.micError(error.name, canAnswer ? 'fallback' : 'commands'); } catch (_) {}
+      failMic('Mic paused · Tap Mic to try again');
+    }
   }
 
   // Web Audio is unlocked in the Start tap. A normal audio element is

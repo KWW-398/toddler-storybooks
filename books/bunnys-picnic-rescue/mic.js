@@ -1,4 +1,4 @@
-// Recognition is scoped to a page or a reply window. No audio or transcripts are saved.
+// Recognition is scoped to a page or a reply window.
 (() => {
   'use strict';
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -140,6 +140,7 @@
         r.maxAlternatives = 3;
         r.onstart = r.onaudiostart = ready;
         r.onresult = event => {
+          if (live()) { try { window.Analytics?.recognition(event, 'commands'); } catch (_) {} }
           ready();
           for (let i = event.resultIndex || 0; live() && i < event.results.length; i++) {
             if (i <= finalIndex) continue;
@@ -160,6 +161,7 @@
         r.onnomatch = retry;
         r.onerror = event => {
           if (!live()) return;
+          try { window.Analytics?.micError(event.error, 'commands'); } catch (_) {}
           if (event.error === 'aborted' || event.error === 'no-speech') return retry();
           const reason = {
             'not-allowed': 'Mic permission needed',
@@ -172,7 +174,8 @@
         };
         s.timer = setTimeout(() => { if (live()) fail('Tap the mic to retry'); }, 12000);
         r.start();
-      } catch (_) {
+      } catch (error) {
+        try { window.Analytics?.micError(error.name, 'commands'); } catch (_) {}
         if (r && live()) retry();
         else if (!r) fail('Voice unavailable');
       }

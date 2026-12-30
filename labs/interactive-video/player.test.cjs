@@ -217,3 +217,22 @@ test('pagehide during API load clears the timeout and ignores the stale callback
   assert.equal(v.player(), undefined);
   assert.equal(v.state().phase, 'idle');
 });
+
+test('checkpoint telemetry includes question, parent result and interruption', async () => {
+  const v = video({youtube: false});
+  const events = require('../analytics-fixture.cjs')(v.win, 'interactive-video');
+  await v.first();
+  await v.click('skipQuestion');
+  const records = events('video_checkpoint');
+  assert.deepEqual(records.map(p => [p.story_id, p.checkpoint, p.target, p.action, p.outcome]), [
+    ['interactive-video-test', 1, 'blue', 'open', undefined],
+    ['interactive-video-test', 1, 'blue', 'result', 'skipped']
+  ]);
+  assert.equal(records[0].position_ms, 4000);
+  const yt = video();
+  const ytEvents = require('../analytics-fixture.cjs')(yt.win, 'interactive-video');
+  await yt.first();
+  yt.player().playVideo();
+  assert.equal(ytEvents('video_checkpoint').at(-1).action, 'interrupted');
+  assert.equal(yt.active(), 0);
+});

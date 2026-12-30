@@ -17,6 +17,27 @@ let busy = true, recording = null, playback = null;
 let catalog = [], discovered = new Map();
 let sequence = false, ended = false;
 
+function logMetric(method, ...args) {
+  try {
+    const a = window.Analytics;
+    const sent = a && a[method](...args);
+    if (sent && sent.catch) sent.catch(() => {});
+  } catch (_) {}
+}
+
+// Record activity only. The clips, voice labels and file contents stay local.
+function logActivity(action, duration) {
+  const properties = { action, book_id: book && book.slug, page: idx + 1 };
+  if (Number.isFinite(duration)) properties.duration_ms = Math.round(duration * 1000);
+  logMetric('track', 'my_voice', properties);
+}
+function logPage(next, method) {
+  if (idx === next) return;
+  logMetric('track', 'page_turn', {
+    from_page: idx + 1, to_page: next + 1, method,
+    direction: Math.abs(next - idx) > 1 ? 'jump' : next > idx ? 'next' : 'back'
+  });
+}
 function pair(en, zh) { return en + (zh ? ' · ' + zh : ''); }
 function status(en, zh, error=false) {
   $('status').textContent = pair(en, zh);
@@ -221,6 +242,7 @@ async function startRecording(){
   const r={slug:book.slug,voice,page:p.index,text:p.text,chunks:[]};
   recording=r;
   busy=true;render();
+  logActivity('request');
   status('Waiting for microphone permission…','等待麥克風權限…');
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
@@ -246,6 +268,7 @@ async function startRecording(){
     };
     rec.start(250);
     r.started=performance.now();
+    logActivity('record');
     busy=false;
     try{
       const c=audioContext();
@@ -276,7 +299,9 @@ async function startRecording(){
     if(recording!==r)return;
     releaseRecording(r);
     recording=null;busy=false;
-    if(e && (e.name==='NotAllowedError'||e.name==='SecurityError'))
+    const denied=e && (e.name==='NotAllowedError'||e.name==='SecurityError');
+    logActivity(denied?'denied':'error');
+    if(denied)
       status('Microphone access was blocked. Allow the microphone in your browser and try again.','麥克風權限遭到封鎖，請在瀏覽器中允許使用麥克風後再試一次。',true);
     else if(e && e.name==='NotFoundError')
       status('No microphone was found. Connect a microphone and try again.','找不到麥克風，請連接麥克風後再試一次。',true);
@@ -289,6 +314,7 @@ function stopRecording(){
   if(!r||r.released)return;
   if(!r.rec){
     recording=null;busy=false;
+    logActivity('cancel');
     status('Recording canceled.','已取消錄音。');
     render();
     return;
@@ -317,6 +343,7 @@ async function finishRecording(r){
     // Playback needs this same decoder. Never replace a good take on failure.
     const trim=await analyze(blob);
     if(trim.silent){
+      logActivity('silent');
       status('We could not hear any sound. Please try recording again.','沒有聽到聲音，請再錄一次。',true);
       return;
     }
@@ -326,14 +353,17 @@ async function finishRecording(r){
     };
     try{await writeDB([{store:'clips',value:clip}]);}
     catch(e){
+      logActivity('error');
       status('Could not save the recording. Device storage may be full; export a backup or delete an old recording.','無法儲存錄音，裝置空間可能不足；請匯出備份或刪除舊錄音。',true);
       return;
     }
     clips.set(r.page,clip);
+    logActivity('saved',clip.end-clip.start);
     const removed=Math.max(0,clip.duration-(clip.end-clip.start));
     status('Saved on this device.'+(removed>.15?' Silence trimmed.':''),'已儲存在這台裝置。'+(removed>.15?'已修剪靜音。':''));
     if(!persistAsked&&navigator.storage&&navigator.storage.persist){persistAsked=true;navigator.storage.persist().catch(()=>{});}
   }catch(e){
+    logActivity('error');
     status('Could not finish the recording. Please try again.','無法完成錄音，請再試一次。',true);
   }finally{
     recording=null;busy=false;render();
@@ -381,6 +411,7 @@ async function playCurrent(auto=false, original=false){
   const clip=!original&&clips.get(page.index);
   const p={auto,kind:clip?'recording':'fallback',paused:false,offset:0};
   playback=p;sequence=auto;
+  logActivity(clip?'play_saved':'play_original');
   audioContext();
   render();
   if(clip){
@@ -446,8 +477,10 @@ function finished(p){
     p.timer=setTimeout(()=>{
       if(!active(p))return;
       if(idx<pages.length-1){
+        logPage(idx+1,'auto');
         stopPlayback();idx++;render(true);playCurrent(true);
       }else{
+        logActivity('complete');
         stopPlayback();ended=true;
         status('The end! Thank you for reading together, friend.','故事結束了！謝謝你一起陪小朋友聽故事。');
         render();
@@ -609,8 +642,9 @@ function render(animate=false){
     const s=$('spread');s.classList.remove('flip');void s.offsetWidth;s.classList.add('flip');
   }
 }
-function go(i){
+function go(i,method='tap'){
   if(locked()||i<0||i>=pages.length)return;
+  logPage(i,method);
   const auto=mode==='play'&&sequence&&playback&&!playback.paused;
   stopPlayback();ended=false;clearStatus();idx=i;
   $('timer').textContent='0:00';
@@ -623,6 +657,7 @@ async function changeVoice(id){
   const previous=voice;
   try{
     voice=id;await refreshClips();remember();setupFallback();
+    logActivity('select_voice');
   }catch(e){
     voice=previous;
     try{await refreshClips();}catch(_){}
@@ -638,6 +673,7 @@ async function loadBook(slug){
     const list=b.pages.map((p,index)=>Object.assign({},p,{index})).filter(p=>typeof p.text==='string'&&p.text.trim());
     const loaded=await readClips(slug,voice,list);
     book=b;pages=list;clips=loaded;idx=0;ended=false;
+    logActivity('open');
     $('fallbackSelect').dataset.user='';
     setupFallback();
     try{
@@ -682,10 +718,13 @@ async function exportClips(){
     const data={format:'toddler-storybooks-parent-voice',version:1,book:book.slug,voice:{id:v.id,name:v.name},recordings:records};
     const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
     const a=document.createElement('a');
+    // The temporary download element contains a personalized filename.
+    a.className='ph-no-capture';
     const safe=v.name.replace(/[^\p{L}\p{N}_-]+/gu,'_')||'voice';
     a.href=url;a.download=book.slug+'-'+safe+'.json';
     document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
+    logActivity('export');
     status('Your recordings were exported as a file.','已將錄音匯出成檔案。');
   }catch(e){status('Could not export these recordings.','無法匯出這些錄音。',true);}
   finally{busy=false;render();}
@@ -743,6 +782,7 @@ async function importClips(file){
     book=b;pages=list;idx=0;ended=false;
     await refreshClips();setupFallback();
     const u=new URL(location.href);u.searchParams.set('book',b.slug);history.replaceState(null,'',u);
+    logActivity('import');
     status('Imported '+imported.length+' recording(s) for '+target.name+'.','已匯入 '+imported.length+' 頁錄音。');
   }catch(e){
     status('Could not import this file. Choose a recording backup exported from this page.','無法匯入此檔案，請選擇由此頁面匯出的錄音備份。',true);
@@ -766,7 +806,7 @@ $('deleteBtn').onclick=async()=>{
   const c=clips.get(pages[idx].index);if(!c)return;
   if(!confirm('Delete this page’s recording?\n要刪除這一頁的錄音嗎？'))return;
   stopPlayback();busy=true;render();
-  try{await writeDB([{store:'clips',remove:c.key}]);clips.delete(c.page);status('Recording deleted.','已刪除錄音。');}
+  try{await writeDB([{store:'clips',remove:c.key}]);clips.delete(c.page);logActivity('delete');status('Recording deleted.','已刪除錄音。');}
   catch(e){status('Could not delete the recording.','無法刪除錄音。',true);}
   finally{busy=false;render();}
 };
@@ -782,6 +822,8 @@ $('playBtn').onclick=()=>{
 };
 $('replayBtn').onclick=()=>{if(!locked()){clearStatus();playCurrent(true);}};
 $('fallbackSelect').onchange=()=>{
+  const choice=$('fallbackSelect').value;
+  logMetric('track','narration_choice',{voice:choice==='eleven'?'ElevenLabs':choice==='device'?'Other':'Original'});
   $('fallbackSelect').dataset.user=book.slug;
   if(playback&&playback.kind!=='recording')playCurrent(sequence);
 };
@@ -806,8 +848,8 @@ $('importBtn').onclick=()=>{if(!locked())$('importFile').click();};
 $('importFile').onchange=e=>importClips(e.target.files[0]);
 document.addEventListener('keydown',e=>{
   if(e.target.closest('input,select,textarea,summary')||e.altKey||e.ctrlKey||e.metaKey)return;
-  if(e.key==='ArrowRight'){e.preventDefault();go(idx+1);}
-  if(e.key==='ArrowLeft'){e.preventDefault();go(idx-1);}
+  if(e.key==='ArrowRight'){e.preventDefault();go(idx+1,'key');}
+  if(e.key==='ArrowLeft'){e.preventDefault();go(idx-1,'key');}
 });
 function onHide(){
   stopRecording();

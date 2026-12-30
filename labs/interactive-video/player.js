@@ -25,8 +25,20 @@
   }
 
   // ---------------------------------------------------------------- analytics
-  function track(ev, props) {
-    try { if (window.Analytics && typeof Analytics.track === 'function') Analytics.track(ev, props); } catch (_) {}
+  function logMetric(method, ...args) {
+    try {
+      const a = window.Analytics;
+      const sent = a && a[method](...args);
+      if (sent && sent.catch) sent.catch(() => {});
+    } catch (_) {}
+  }
+
+  function checkpoint(cp, action, outcome, tries) {
+    logMetric('track', 'video_checkpoint', {
+      story_id: EP.id, checkpoint: cp.index + 1, target: cp.target,
+      action: action, outcome: outcome, tries: tries,
+      position_ms: Math.round(cp.pauseAt * 1000)
+    });
   }
 
   // ---------------------------------------------------------------- adapters
@@ -213,7 +225,8 @@
     cp.listenPhase = 'prompting';
     showCue(cp);
     statusEl.textContent = 'Your turn! 換你說！';
-    track('page_view', { story_id: EP.id, page: cp.index + 1 });
+    logMetric('page', cp.index + 1, 'episode', false, EP.id);
+    checkpoint(cp, 'open');
     note('checkpoint ' + cp.index + ' at ' + adapter.time().toFixed(2) + ' target ' + cp.target);
 
     if (!window.RetryFlow) { statusEl.textContent = 'Listener unavailable. Tap Skip. · 請按跳過。'; return; }
@@ -250,6 +263,7 @@
       onResult: function (r) {
         if (ctrl !== mine) return;
         results.push({ checkpoint: cp.index, target: cp.target, passed: r.passed, reason: r.reason, outcome: r.outcome, tries: r.tries });
+        checkpoint(cp, 'result', r.outcome, r.tries);
         note('result ' + cp.index + ' ' + r.reason);
         ctrl = null;
         resumeAfter(cp);
@@ -263,6 +277,7 @@
     ctrl = null;
     if (active) active.cancel();
     if (current) {
+      checkpoint(current, 'interrupted', 'skipped');
       results.push({ checkpoint: current.index, target: current.target, passed: false, reason: 'skipped', outcome: 'skipped' });
       current = null;
     }
@@ -320,7 +335,7 @@
     endLayer.hidden = false;
     if (!completed) {
       completed = true;
-      track('story_complete', { story_id: EP.id });
+      logMetric('complete');
     }
   }
 
@@ -363,7 +378,7 @@
         rearmAfterSeek(t);
       } else if (dt > SEEK_JUMP_S) {
         // Seeked forwards: skip questions that were jumped over.
-        cps.forEach(function (c) { if (!c.done && c.pauseAt < t - 0.3) { c.done = true; note('skipped by seek ' + c.index); } });
+        cps.forEach(function (c) { if (!c.done && c.pauseAt < t - 0.3) { c.done = true; checkpoint(c, 'seek', 'skipped'); note('skipped by seek ' + c.index); } });
       }
       for (var i = 0; i < cps.length; i++) {
         var c = cps[i];
@@ -394,6 +409,7 @@
   }
 
   function loadFailed(error) {
+    logMetric('close');
     stopPolling();
     cancelQuestion();
     started = false;
@@ -428,7 +444,7 @@
     started = true;
     setPhase('loading');
     $('loading').hidden = false;
-    track('story_open', { story_id: EP.id, format: 'episode' });
+    logMetric('open', 'episode', EP.id, true);
     if (!adapter) adapter = src.type === 'youtube' ? YouTubeAdapter(src, $('videoMount')) : Mp4Adapter(src, $('videoMount'));
     var pending = adapter;
     loadTimer = setTimeout(function () { loadFailed(new Error('Load timed out.')); }, 15000);
@@ -447,14 +463,14 @@
     completed = false;
     cps.forEach(function (c) { c.done = c.pauseAt <= segStart; });
     requestPlayback(segStart);
-    track('story_open', { story_id: EP.id, format: 'episode' });
+    logMetric('open', 'episode', EP.id, true);
   }
 
   $('startBtn').addEventListener('click', start);
   $('replayBtn').addEventListener('click', replay);
   $('skipQuestion').addEventListener('click', function () {
     if (phase !== 'question') return;
-    if (ctrl) ctrl.skip();
+    if (ctrl) ctrl.skip('tap');
     else { var cp = current; cancelQuestion(); resumeAfter(cp); }
   });
   document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
@@ -464,15 +480,15 @@
   //   Space = the child answered (accept), Right arrow = skip this question.
   document.addEventListener('keydown', function (e) {
     if (phase !== 'question' || !ctrl) return;
-    if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); note('parent: answered'); ctrl.approve(); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); note('parent: skip'); ctrl.skip(); }
+    if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); note('parent: answered'); ctrl.approve('key'); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); note('parent: skip'); ctrl.skip('key'); }
   });
 
   // Parent corner check: double-tap to accept.
   var lastTap = 0;
   $('approve').addEventListener('click', function () {
     var now = Date.now();
-    if (now - lastTap < 800 && phase === 'question' && ctrl) { lastTap = 0; ctrl.approve(); }
+    if (now - lastTap < 800 && phase === 'question' && ctrl) { lastTap = 0; ctrl.approve('tap'); }
     else lastTap = now;
   });
 

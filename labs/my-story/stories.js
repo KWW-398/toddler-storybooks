@@ -321,6 +321,12 @@
       } }
   ];
 
+  function renderPages(shape, c) {
+    var pages = [{ en: shape.title(c), zh: shape.titleZh(c), art: 'cover', cover: true }].concat(shape.pages(c));
+    pages.push({ en: 'The end! Great job, ' + c.hero + '! ⭐', zh: '故事結束！' + c.heroZh + '真棒！⭐', art: 'end' });
+    return pages;
+  }
+
   function build(input, shapeIndex) {
     var c = resolve(input || {});
     if (c.missing.length) return { inputs: c.raw, missing: c.missing, pages: [] };
@@ -328,18 +334,43 @@
     var idx = (typeof shapeIndex === 'number') ? ((shapeIndex % n) + n) % n
       : hash([c.toy.en, c.place.en, c.word.en, c.nick].join('|')) % n;
     var s = SHAPES[idx];
-    var title = s.title(c), titleZh = s.titleZh(c);
-    var pages = [{ en: title, zh: titleZh, art: 'cover', cover: true }].concat(s.pages(c));
-    pages.push({ en: 'The end! Great job, ' + c.hero + '! ⭐', zh: '故事結束！' + c.heroZh + '真棒！⭐', art: 'end' });
+    var pages = renderPages(s, c);
     return {
-      v: 1, shape: s.id, shapeIndex: idx, title: title, titleZh: titleZh,
+      v: 1, shape: s.id, shapeIndex: idx, title: pages[0].en, titleZh: pages[0].zh,
       inputs: c.raw,
       terms: { toy: c.toy, place: c.place, word: c.word, hero: c.hero, heroZh: c.heroZh },
       pages: pages
     };
   }
 
-  var api = { build: build, resolve: resolve, clean: clean, SHAPES: SHAPES, TOYS: TOYS, PLACES: PLACES, WORDS: WORDS, LIMITS: LIMITS, shapeCount: SHAPES.length };
+  // Only indices cross into the analytics renderer. Never interpolate
+  // a real nickname, an alias, a custom translation or a saved page.
+  function analyticsStory(props) {
+    function pick(list, i) { return Number.isInteger(i) && i >= 0 && i < list.length ? list[i] : null; }
+    var shape = pick(SHAPES, props.shape_index);
+    if (!shape) return null;
+    var toy = pick(TOYS, props.toy_index);
+    var place = pick(PLACES, props.place_index);
+    var word = pick(WORDS, props.word_index);
+    var c = resolve({
+      toy: toy ? toy.en : 'custom toy',
+      place: place ? place.en : 'custom place',
+      word: word ? word.en : 'custom word'
+    });
+    if (!toy) c.toy.zh = '自訂玩具';
+    if (!place) c.place.zh = '自訂地點';
+    if (!word) c.word.zh = '自訂單字';
+    c.hero = c.Hero = '[the child]';
+    var pages = renderPages(shape, c);
+    return {
+      toy: c.toy.en, toy_zh: c.toy.zh, place: c.place.en, place_zh: c.place.zh,
+      word: c.word.en, word_zh: c.word.zh, shape: shape.id,
+      story_en: pages.map(function (p) { return p.en; }).join('\n'),
+      story_zh: pages.map(function (p) { return p.zh; }).join('\n')
+    };
+  }
+
+  var api = { analyticsStory: analyticsStory, build: build, resolve: resolve, clean: clean, SHAPES: SHAPES, TOYS: TOYS, PLACES: PLACES, WORDS: WORDS, LIMITS: LIMITS, shapeCount: SHAPES.length };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.MyStoryGen = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

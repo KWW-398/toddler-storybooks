@@ -1,6 +1,9 @@
 
 'use strict';
 (()=>{
+ function usage(method, ...args) {
+   try { window.Analytics?.[method]?.(...args); } catch (_) {}
+ }
  const $=id=>document.getElementById(id);
  const book=Number(document.body.dataset.book);
  const speaker=$('speaker'),line=$('line'),actions=$('actions'),status=$('status'),mic=$('mic');
@@ -44,8 +47,8 @@
      if (first==='home') {speech.pause();location.assign($('home').href);return true;}
      if (/^(?:again|replay|repeat|say (?:it |that )?again|read again|once again)$/.test(first)) {narrate();return true;}
      if (/^(?:please )?(?:turn (?:the )?(?:mic|microphone|voice) off|(?:voice|mic|microphone) off|stop listening)$/.test(first)) {speech.mic(false);return true;}
-     if (/^(?:go back|back|previous|previous page|go back please)$/.test(first)&&history.length) {back();return true;}
-     if (/^(?:start over|restart|from the beginning)$/.test(first)) {restart();return true;}
+     if (/^(?:go back|back|previous|previous page|go back please)$/.test(first)&&history.length) {back('voice');return true;}
+     if (/^(?:start over|restart|from the beginning)$/.test(first)) {restart('voice');return true;}
    } else if (state.node==='you'||!page(state).choices.some(c=>clean(c[0])===first)) return false;
    if (ended()) return false;
    // Only consider alternatives for short, unambiguous answers.
@@ -55,7 +58,7 @@
      if (other.size===1) pick=other.values().next().value;
    }
    if (pick<0) return false;
-   select(pick); return true;
+   select(pick, 'voice'); return true;
  }
  function storyQuestion() {
    const p=page(state);
@@ -96,7 +99,11 @@
        if (!final) return 'wait';
        return ()=>{ reply(texts,true); };
      },
-     choose(i) { if (state===snapshot) select(i); }
+     choose(i, result) {
+       const method = result.outcome === 'parent' ? result.parentMethod || 'key' :
+         result.outcome === 'modeled' ? 'auto' : result.outcome === 'skipped' ? 'tap' : 'voice';
+       if (state===snapshot) select(i, method);
+     }
    };
  }
  function caption(who,words) {
@@ -140,15 +147,17 @@
    const p=page(state);
    const lines=hint?[cue(state)]:spoken(state);
    speech.turn(sound?lines:[],p.choices.length>0,prime,showPart);
-   // No recording or transcript is collected. Warm only the possible next lines.
+   // Warm only the possible next narration clips.
    if (sound) for (const [,node,data] of p.choices)
      speech.preload(...spoken({...state,...data,node}).map(x=>x.file));
  }
+ // Keyboard shortcuts below use click() and have no pointer click count.
+ function clickMethod(e) { return e?.detail===0?'key':'tap'; }
  function button(label,fn) {
    const b=document.createElement('button'); b.type='button';
    if (icons[label]) {const e=document.createElement('span');e.setAttribute('aria-hidden','true');e.textContent=icons[label];b.append(e);}
    b.append(document.createTextNode(label));
-   b.onclick=()=>{speech.unlock();fn();};actions.append(b);
+   b.onclick=e=>{speech.unlock();fn(clickMethod(e));};actions.append(b);
  }
  function describe(s){
 const n=s.node;
@@ -163,7 +172,7 @@ return ['duck','duckHi','bear','bearHi','come','end'].includes(n)?(n==='end'?'Du
    $('parentTip').textContent=p.tip;
    if (!started) return;
    $('intro').hidden=true;$('scene').hidden=false;nav.hidden=false;
-    if(window.Analytics)window.Analytics.page(history.length+1,'picture',ended());
+    usage('page', history.length+1,'picture',ended());
    $('back').disabled=!history.length;
    $('hint').hidden=!cue(state)||!sound;
    $('again').disabled=!sound;
@@ -172,30 +181,42 @@ return ['duck','duckHi','bear','bearHi','come','end'].includes(n)?(n==='end'?'Du
    if (ended()) {
      button('Read again',restart);
      button('More stories',()=>location.assign('../../'));
-   } else p.choices.forEach(([label],i)=>button(label,()=>select(i)));
+   } else p.choices.forEach(([label],i)=>button(label,method=>select(i,method)));
    showPart();
    narrate(prime);
  }
- function select(i) {
+ function turn(to, method, direction) {
+   usage('track', 'page_turn', { from_page:history.length+1, to_page:to, method, direction });
+ }
+ function select(i, method) {
    const choice=page(state).choices[i];if (!choice) return;
+   turn(history.length+2, method, 'next');
    history.push(state);
    const [,node,change]=choice;
    state={...state,...change,node};show();
  }
- function back() { if (history.length) {state=history.pop();show();} }
- function restart() {state={book,node:'start'};history=[];show();}
+ function back(method) {
+   if (!history.length) return;
+   turn(history.length, method, 'back');
+   state=history.pop();show();
+ }
+ function restart(method) {
+   turn(1, method, 'restart');
+   usage('open','picture',null,true);
+   state={book,node:'start'};history=[];show();
+ }
  function begin(voice) {
    speech.unlock();started=true;show(voice);
  }
  $('talk').onclick=()=>begin(true);$('tap').onclick=()=>begin(false);
- $('back').onclick=()=>{speech.unlock();back();};
+ $('back').onclick=e=>{speech.unlock();back(clickMethod(e));};
  $('again').onclick=()=>{speech.unlock();narrate();};
  $('hint').onclick=()=>{speech.unlock();narrate(false,true);};
- $('restart').onclick=()=>{speech.unlock();restart();};
- mic.onclick=()=>{speech.mic(!speech.on);if(window.Analytics)window.Analytics.track('settings_change',{key:'listening',value:speech.on?'on':'off'});};
+ $('restart').onclick=e=>{speech.unlock();restart(clickMethod(e));};
+ mic.onclick=()=>{speech.mic(!speech.on);usage('track', 'settings_change',{key:'listening',value:speech.on?'on':'off'});};
  status.onclick=()=>speech.mic(true);
  $('sound').onclick=()=>{
-   sound=!sound; if(window.Analytics)window.Analytics.track('settings_change',{key:'sound',value:sound}); $('sound').setAttribute('aria-pressed',String(sound));
+   sound=!sound; usage('track', 'settings_change',{key:'sound',value:sound}); $('sound').setAttribute('aria-pressed',String(sound));
    $('tap').firstChild.nodeValue=sound?'Read & tap ':'Tap to play ';
    if (started) {
      if (sound) speech.unlock();

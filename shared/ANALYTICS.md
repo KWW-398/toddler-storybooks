@@ -1,37 +1,29 @@
-# Anonymous usage analytics
+# Usage analytics
 
-Configuration is in `shared/analytics-config.js`. Only the public PostHog project key belongs there.
-Leave `POSTHOG_KEY` empty to disable analytics. Parents can opt out at `privacy/`.
+Set `level` in `shared/analytics-config.js` and reload. This static site needs no build. Use only the public project key. A blank key, `off`, the parent switch at `/privacy/`, Do Not Track or Global Privacy Control prevents SDK loading. Opting out also stops active capture. An invalid level disables collection.
 
-`window.Analytics.track(event, props)` accepts only the events and values listed in
-`shared/analytics.js`. To add another provider, implement an adapter with
-`enabled(config)`, `start(config, bridge)`, `send(event, props, options)`, and optional `stop()`,
-then call `Analytics.registerAdapter(name, adapter)` and `Analytics.useAdapter(name)`.
-The bridge provides `ready()`, `failed()`, `allowed()`, and `id()`.
+## Basic events
 
-- `app_open`: once per browser tab session.
-- `shelf_view {shelf}`: main bookshelf or a collection.
-- `story_open {story_id, format}`: format is `video`, `picture`, or `episode`; sent when reading starts.
-- `page_view {story_id, page}`: pages and episode steps are numbered from 1.
-- `story_complete {story_id}`: reaching the last page of a standard book, the ending of a branching book,
-  or the end screen of another reader or an episode.
-- `story_exit {story_id, last_page, seconds}`: when the page is hidden or closed. `seconds` is the
-  cumulative visible time since the story started. If the reader returns and leaves again, another exit is sent.
-- `voice_switch {story_id, voice}`: Mama, Papa, Grok, ElevenLabs, or Original.
-- `video_progress {story_id, page, pct}`: 25, 50, 75, 100; once per quartile for each video in a reading.
-- `retry_attempt {word, try, passed, score}` and `retry_pass {word, pass_try}`: only the word the site asked for.
-  Miss Sunny has no numeric score, so it sends 1 for a correct answer and 0 for a timeout.
-- `settings_change {key, value}`: allowed settings only.
+`basic` keeps these events across the site. Each carries a fixed `page_id` plus `story_id` and `story_page` where applicable. Reader pages and episode steps start at 1.
 
-When adding a new story, include the two analytics scripts and add its ID to `STORIES` in `shared/analytics.js`.
+- `app_open` once per tab session, `shelf_view` by collection and `page_open` / `page_close` per visible interval. Sum page-close `elapsed_ms` for visible time.
+- `story_open` with format, `page_view`, `page_turn` with from/to pages, direction and method (voice, tap, key or automatic), `narration_choice` and `voice_switch`.
+- `story_complete` and `story_exit` with last page and cumulative visible time. Exit includes `completed`. A backgrounded reader can return, so use its latest exit for drop-off and avoid summing cumulative times.
 
-PostHog project settings: discard client IP data and turn off the GeoIP transformation.
-The browser's `ip: false` option is deprecated and does not itself discard IP addresses.
+## Extra events in full mode
 
-Tests:
+- `voice_start` gives target, synonyms, choices and each choice's synonyms. Join `voice_result`, `voice_mic` and `voice_turn` by `turn_id` within a document. Results cover each changed interim/final row, every alternative's rank, text and confidence (null if unavailable). Mic fields cover permission and error codes. The terminal event includes try, match type, score, outcome (matched, sound-attempt, parent, modeled, skipped), elapsed time, first sound from listening start, RMS and noise floor when available.
+- `parent_override`, `retry_attempt`, `retry_pass` and `garden_growth` measure help, attempts and successful growth. `speech_result` and `mic_error` cover standalone command and fallback recognizers. `episode_step`, `video_progress` and `settings_change` cover progress and controls.
+- `song_session`, `song_blank`, `gesture`, `show_me`, `video_checkpoint` and `my_voice` report actions and relevant targets, outcomes, timings or fallback reasons. A gesture miss marks a hint. `my_story` sends standard choices, template and regenerated bilingual text. Vocabulary indices start at 0, with -1 for custom entries.
+- `page_open` adds browser, OS, device, screen, viewport, language and standalone status. `load_performance` uses navigation and paint timings. `js_error` reports up to 20 errors or unhandled rejections per document, with exception class and source position where available. Messages and stacks are excluded.
+- PostHog click autocapture keeps element structure. Session replay masks text and inputs, blocks media, embedded players, canvases and sensitive controls, and excludes console and network content.
 
-```sh
-node shared/analytics.test.cjs
-python3 shared/analytics.headless_check.py
-node shared/retry-flow.test.cjs
-```
+## Privacy and delivery
+
+Only PostHog's anonymous browser ID links visits. Speech text is normalized against a fixed lesson vocabulary. Other phrases become `[redacted]`. My Story replaces nicknames with the child / 小朋友 and uses placeholders for custom terms. Analytics never takes audio, video or pictures. Browser speech services are separate. Parent narration stays on the device.
+
+Before deploying to PostHog US project 856407, enable **Discard client IP data** and turn off the **GeoIP** transformation. The connection still exposes the source address to the service. Enable web session replay and click autocapture, choose sampling, keep input masking on, and leave canvas, console and network recording off.
+
+The SDK loads asynchronously. Events use a bounded in-memory queue and SDK batching, with best-effort beacons on exit. Blocked scripts, offline use or fast exits can lose events. New pages should load the two deferred scripts in config-first order. Register fixed route labels in `shared/analytics.js` or they appear as `other`.
+
+Run the suite from the repository root with `node --test $(find . -name '*.test.cjs' | sort)`.

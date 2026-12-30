@@ -9,6 +9,8 @@
 <meta name="theme-color" content="#fff8e8">
 <link rel="stylesheet" href="../../shared/retry-flow.css?v=1">
 <link rel="stylesheet" href="player.css?v=2">
+<script defer src="../../shared/analytics-config.js?v=an3"></script>
+<script defer src="../../shared/analytics.js?v=an3"></script>
 </head>
 <body>
 <header class="top">
@@ -64,12 +66,10 @@
   <p class="poc"><a id="altLink" href="?episode=test">Try the local mp4 test clip</a> · <a href="../../">Bookshelf</a></p>
 </main>
 
-<script src="../../shared/analytics-config.js?v=1"></script>
-<script src="../../shared/analytics.js?v=2"></script>
-<script src="../../shared/retry-flow.js?v=3"></script>
+<script src="../../shared/retry-flow.js?v=an3"></script>
 <script src="episode-rachel.js?v=1"></script>
 <script src="episode-test.js?v=1"></script>
-<script src="player.js?v=2"></script>
+<script src="player.js?v=an3"></script>
 <script>
   if (new URLSearchParams(location.search).get('episode') === 'test') {
     document.getElementById('altLink').href = './';

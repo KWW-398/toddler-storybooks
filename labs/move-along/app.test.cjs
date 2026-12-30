@@ -107,6 +107,7 @@ test('the final approved move releases the camera before the cheer ends', async 
 
 test('actual pose detection can finish a move while its spoken demo is playing', async () => {
   const g = game();
+  const events = require('../analytics-fixture.cjs')(g.win, 'move-along');
   await g.start();
   g.key('ArrowRight');
   assert.equal(g.state.phase, 'demo');
@@ -118,6 +119,12 @@ test('actual pose detection can finish a move while its spoken demo is playing',
   g.model.poses = [pose];
   for (let i = 0; i < 11; i++) g.frame();
   assert.equal(g.state.results[0], 'camera');
+  const detected = events('gesture').filter(e => e.action === 'detected');
+  assert.equal(detected.length, 1);
+  assert.equal(detected[0].gesture, 'hands_up');
+  assert.equal(detected[0].during_demo, true);
+  assert.equal(detected[0].manual, false);
+  assert.doesNotMatch(JSON.stringify(detected), /poses|landmarks|data:image/);
   assert.match(g.element('stars').innerHTML, /class="on"/);
   stale();
   g.advance(1000);
@@ -172,3 +179,20 @@ for (const [reason, options] of [
     g.stopped();
   });
 }
+
+test('gesture telemetry reports one missed window per hint, then parent and skip outcomes', async () => {
+  const g = game({noModel: true});
+  const events = require('../analytics-fixture.cjs')(g.win, 'move-along');
+  await g.start();
+  g.voice.onended();
+  g.advance(16000);
+  g.key('Space');
+  g.voice.onended();
+  g.advance(300);
+  g.key('ArrowRight');
+  const moves = events('gesture').filter(e => e.action !== 'start');
+  assert.deepEqual(moves.map(e => [e.gesture, e.action, e.hints, e.manual]), [
+    ['hands_up', 'missed', 1, true], ['hands_up', 'parent', 1, true], ['clap', 'skipped', 0, true]
+  ]);
+  assert.equal(moves[0].during_demo, false);
+});
