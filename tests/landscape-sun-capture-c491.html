@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><base href="/books/where-does-the-sun-go-at-night/"><meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Where Does the Sun Go at Night? · 太陽晚上去哪裡了？</title>
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Storybooks">
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fbf3e1">
+<link rel="stylesheet" href="../../assets/reader.css">
+<style>
+  /* Keep the listening prompt off the story text at the top of each page. */
+  #listen:not(.always) {
+    position: static; transform: none; padding: 3px 8px;
+    font-size: 13px; background: #187044; box-shadow: none;
+  }
+  #note:empty { display: none; }
+  @media (max-width: 760px) {
+    #listen.show:not(.always) ~ #dots { display: none; }
+  }
+</style>
+
+
+</head>
+<body>
+<div id="reader">
+  <header id="topbar">
+    <a id="home" href="../../" aria-label="Bookshelf 書架">🏠</a>
+    <div id="title"></div>
+    <button id="micBtn" type="button" aria-pressed="false"><span class="micico">🎤</span><span id="micLabel">Voice 語音</span></button>
+    <button id="alwaysBtn" type="button" aria-pressed="false"><span class="micico">♾️</span><span id="alwaysLabel">Always 一直聽</span></button>
+  </header>
+
+  <main id="stage">
+    <button id="prev" class="arrow" type="button" aria-label="Previous page 上一頁">◀</button>
+    <div id="frame">
+      <img id="pageImg" alt="" draggable="false">
+      <div id="flash" aria-live="assertive"></div>
+      <div id="debug" hidden></div>
+    </div>
+    <button id="next" class="arrow" type="button" aria-label="Next page 下一頁">▶</button>
+  </main>
+
+  <footer id="bottombar">
+  <button hidden id="replay" type="button" aria-label="Read again 再讀一次">🔁 <span>Again 再一次</span></button>
+  <div id="listen" aria-live="polite"><span class="pulse">🎤</span><span id="listenText">Listening… 請說</span></div>
+  <div id="dots" aria-hidden="true"></div>
+  <div id="note" role="status"></div>
+  </footer>
+</div>
+
+<div id="start">
+  <img id="startCover" alt="" draggable="false">
+  <button id="startBtn" type="button">▶ Start 開始</button>
+</div>
+
+<div id="rotate">📱↻<br>Please turn the device sideways<br>請把裝置轉成橫向</div>
+
+<audio id="player" preload="auto" playsinline></audio>
+
+<script src="book.js"></script>
+<script>window.RetryFlow={createVadMonitor(o){return {start(){o.onLevel({noiseFloor:.001,rms:.08})},stop(){}}}}</script>
+<script src="../../shared/story-voice.js?v=an3"></script>
+<script type="module">
+import {installFullscreen} from '/assets/fullscreen.js?v=4';
+const $=id=>document.getElementById(id),img=$('pageImg'),frame=$('frame'),prevBtn=$('prev'),nextBtn=$('next'),flash=$('flash'),listen=$('listen'),pages=BOOK.pages,idx=5,dots=$('dots');
+$('start').remove();$('title').textContent=BOOK.title+' · '+BOOK.titleZh;
+var reader = $('reader'), stage = $('stage'), bar = $('bottombar');
+  bar.insertBefore(prevBtn, bar.firstChild);
+  bar.appendChild(listen);
+  bar.appendChild(flash);
+  bar.appendChild(nextBtn);
+
+
+function fitPage() {
+    if (!img.naturalHeight) return;
+    if (document.body.classList.contains('picture-mode')) {
+      // Match the actual image bounds so video overlays stay aligned.
+      var fullWidth = Math.min(frame.clientWidth, frame.clientHeight * img.naturalWidth / img.naturalHeight);
+      img.style.setProperty('--full-width', fullWidth + 'px');
+      return;
+    }
+    var top = $('topbar').offsetTop;
+    var bottom = ($('verbBar') || bar).offsetTop;
+    var pageWidth = (bottom - top - 6) * img.naturalWidth / img.naturalHeight;
+    var margin = (stage.clientWidth - pageWidth) / 2;
+    reader.classList.toggle('wide', margin >= 87 && bottom - top >= 210);
+    reader.style.setProperty('--side', Math.max(0, Math.min(140, Math.floor(margin - 12))) + 'px');
+  }
+  img.addEventListener('load', fitPage);
+  window.addEventListener('resize', fitPage);
+  if (window.ResizeObserver) {
+    var pageObserver = new ResizeObserver(fitPage);
+    pageObserver.observe(reader);
+    pageObserver.observe(bar);
+  }
+
+  // ---------- dots ----------
+  for (var d = 0; d < pages.length; d++) {
+    var s = document.createElement('span'); s.className = 'dot'; dots.appendChild(s);
+  }
+  function updateDots() {
+    for (var i = 0; i < dots.children.length; i++) dots.children[i].classList.toggle('on', i === idx);
+  }
+
+
+updateDots();$('replay').hidden=false;
+$('alwaysBtn').classList.add('on');$('alwaysBtn').setAttribute('aria-pressed','true');$('alwaysLabel').textContent='Always listening\n一直聽';
+listen.classList.add('show','always');
+const ui=installFullscreen(bar,nextBtn,fitPage,{picture:img});
+const touch=document.createElement('style');touch.textContent=(await (await fetch('/shared/voice-landscape.css')).text()).replace('(any-pointer: coarse)','(min-width: 1px)');document.head.appendChild(touch);
+StoryVoice.showCommands({label:'Next / Back',position:'bottom',onApprove:()=>{}});
+img.src=pages[idx].image;img.alt=pages[idx].text;await img.decode();
+if(location.search.includes('full'))document.body.classList.add('picture-mode');
+fitPage();
+</script></body></html>
