@@ -195,11 +195,26 @@
   function vocabList(v) { return Array.isArray(v) && v.every(vocabText); }
   function choiceAliases(v) { return Array.isArray(v) && v.every(vocabList); }
   function altList(v) { return Array.isArray(v) && v.length > 0; }
-  function phrase(t) {
-    if (typeof t !== 'string' || t.length > 128) return '[redacted]';
-    var value = normalize(t);
-    return value && PHRASES.has(value) ? value : '[redacted]';
+  // Recognized speech and practice vocabulary are logged as the recognizer or
+  // the app produced them (lower-cased, trimmed, capped), because the raw text
+  // is what improves matching. Only contact details are masked: email
+  // addresses, web addresses, IP addresses and phone-like digit runs.
+  function phrase(t, keepLines) {
+    if (typeof t !== 'string') return '[redacted]';
+    var value = t.trim().toLowerCase()
+      .replace(keepLines ? /[^\S\n]+/g : /\s+/g, ' ')
+      .replace(/\n{2,}/g, '\n').slice(0, keepLines ? 4000 : 200);
+    if (!value) return '';
+    return value
+      .replace(/[^\s@]+@[^\s@]+/g, '[email]')
+      .replace(/(?:https?:\/\/|www\.)\S+/g, '[link]')
+      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[ip]')
+      .replace(/\+?\d[\d\s().-]{5,}\d/g, '[number]');
   }
+  // Parent-typed My Story text and the generated story (nickname already
+  // replaced by the page). Contact details are masked the same way.
+  var typedShort = function (t) { return typeof t === 'string' && t.length <= 60; };
+  var typedLong = function (t) { return typeof t === 'string' && t.length <= 4000; };
   function project(check, value) {
     if (check === vocabText) return phrase(value);
     if (check === vocabList) return value.map(phrase);
@@ -292,7 +307,12 @@
     },
     my_story: {
       action: R(oneOf(['generated','version','saved'])), toy_index: R(num(-1,33,true)), place_index: R(num(-1,17,true)),
-      word_index: R(num(-1,55,true)), shape_index: R(num(0,4,true)), has_nickname: R(bool), translated: R(bool)
+      word_index: R(num(-1,55,true)), shape_index: R(num(0,4,true)), has_nickname: R(bool), translated: R(bool),
+      toy_input: O(typedShort), place_input: O(typedShort), word_input: O(typedShort),
+      toy_en_input: O(typedShort), place_en_input: O(typedShort), word_en_input: O(typedShort),
+      toy: O(typedShort), place: O(typedShort), word: O(typedShort),
+      toy_zh: O(typedShort), place_zh: O(typedShort), word_zh: O(typedShort), shape: O(typedShort),
+      story_en: O(typedLong), story_zh: O(typedLong)
     },
     voice_start: {
       turn_id: R(num(1, 1000000000, true)), try: R(tries), target: R(vocabText),
@@ -367,12 +387,18 @@
       if (pageId(props.page_id)) out.page_id = props.page_id;
       if (story(props.story_id)) out.story_id = props.story_id;
       if (page(props.story_page)) out.story_page = props.story_page;
-      if (event === 'my_story' && win && win.MyStoryGen && win.MyStoryGen.analyticsStory) {
-        // Only trusted template data, reconstructed from bounded numeric indices.
-        var storyText = win.MyStoryGen.analyticsStory(out);
-        if (storyText) ['toy','place','word','toy_zh','place_zh','word_zh','shape','story_en','story_zh'].forEach(function (k) {
-          if (typeof storyText[k] === 'string') out[k] = storyText[k];
+      if (event === 'my_story') {
+        ['toy_input','place_input','word_input','toy_en_input','place_en_input','word_en_input',
+          'toy','place','word','toy_zh','place_zh','word_zh','shape','story_en','story_zh'].forEach(function (k) {
+          if (typeof out[k] === 'string') out[k] = phrase(out[k], k === 'story_en' || k === 'story_zh');
         });
+        // Older pages that send only indices still get the template copy.
+        if (typeof out.story_en !== 'string' && win && win.MyStoryGen && win.MyStoryGen.analyticsStory) {
+          var storyText = win.MyStoryGen.analyticsStory(out);
+          if (storyText) ['toy','place','word','toy_zh','place_zh','word_zh','shape','story_en','story_zh'].forEach(function (k) {
+            if (typeof storyText[k] === 'string') out[k] = storyText[k];
+          });
+        }
       }
       return out;
     } catch (_) { return null; }
@@ -1044,6 +1070,20 @@
 
     function listen(target, type, fn, capture) {
       if (target && target.addEventListener) target.addEventListener(type, safe(fn), !!capture);
+    }
+
+    // Manual full-screen toggles (assets/fullscreen.js adds/removes body.picture-mode).
+    if (doc && doc.body && typeof win.MutationObserver === 'function') {
+      try {
+        var fsLast = doc.body.classList.contains('picture-mode');
+        new win.MutationObserver(safe(function () {
+          var on = doc.body.classList.contains('picture-mode');
+          if (on !== fsLast) {
+            fsLast = on;
+            track('settings_change', { key: 'fullscreen', value: on });
+          }
+        })).observe(doc.body, { attributes: true, attributeFilter: ['class'] });
+      } catch (_) {}
     }
 
     if (doc) {

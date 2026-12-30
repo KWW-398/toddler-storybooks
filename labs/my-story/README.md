@@ -5,7 +5,7 @@ and optionally a nickname. The page builds a 7-screen story (cover + 5 pages + T
 five story shapes (adventure, lost, picnic, bedtime, surprise), with 1–2 simple English
 sentences per page and a Traditional Chinese translation for the parent.
 
-- Stories are generated locally by `stories.js`. Full analytics sends canonical vocabulary choices and a template copy with personal and custom terms replaced. See `shared/ANALYTICS.md`.
+- Stories are generated locally by `stories.js`. Full analytics sends the typed toy, place and word and the generated bilingual story, with the nickname replaced by Friend / 小朋友. See `shared/ANALYTICS.md`.
 - Pictures are SVG scenes drawn in `scenes.js` (place backgrounds, a generic child character, toy emoji, a word card).
 - Narration uses the browser's speechSynthesis (en-US, rate 0.8). "Read to me" reads each page and turns it automatically.
 - Saved stories live in localStorage under `tsb-my-stories-v1` ("My stories" list, up to 30).

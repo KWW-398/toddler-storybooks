@@ -1,4 +1,4 @@
-/* My Story Maker (Labs prototype). Only fixed catalog choices and template indices are logged. */
+/* My Story Maker (Labs prototype). Full analytics logs the typed toy, place and word and the story text, never the nickname. */
 (function () {
   'use strict';
   var G = window.MyStoryGen, S = window.MyStoryScenes;
@@ -14,7 +14,7 @@
 
   function logTemplate(story, action) {
     var terms = story.terms;
-    logMetric('track', 'my_story', {
+    var props = {
       action: action,
       shape_index: story.shapeIndex,
       toy_index: G.TOYS.findIndex(function (t) { return t.id === terms.toy.id; }),
@@ -22,7 +22,36 @@
       word_index: G.WORDS.findIndex(function (w) { return w.en === terms.word.en; }),
       has_nickname: !!story.inputs.nickname,
       translated: fields.some(function (k) { return !!story.inputs[k + 'En']; })
+    };
+    // Parent-typed toy, place and word (and their English spellings) are logged,
+    // as is the generated story. The nickname is never logged: it is replaced
+    // by Friend / 小朋友 wherever it appears in the story text.
+    var inputs = story.inputs || {};
+    fields.forEach(function (k) {
+      props[k + '_input'] = withoutNickname(inputs[k], inputs.nickname);
+      if (inputs[k + 'En']) props[k + '_en_input'] = withoutNickname(inputs[k + 'En'], inputs.nickname);
     });
+    var t = story.terms || {};
+    props.toy = withoutNickname(t.toy && t.toy.en, inputs.nickname);
+    props.place = withoutNickname(t.place && t.place.en, inputs.nickname);
+    props.word = withoutNickname(t.word && t.word.en, inputs.nickname);
+    props.toy_zh = withoutNickname(t.toy && t.toy.zh, inputs.nickname);
+    props.place_zh = withoutNickname(t.place && t.place.zh, inputs.nickname);
+    props.word_zh = withoutNickname(t.word && t.word.zh, inputs.nickname);
+    props.shape = story.shape;
+    props.story_en = (story.pages || []).map(function (p) { return withoutNickname(p.en, inputs.nickname, 'Friend'); }).join('\n');
+    props.story_zh = (story.pages || []).map(function (p) { return withoutNickname(p.zh, inputs.nickname, '小朋友'); }).join('\n');
+    logMetric('track', 'my_story', props);
+  }
+
+  function withoutNickname(text, nickname, replacement) {
+    text = typeof text === 'string' ? text : '';
+    var nick = typeof nickname === 'string' ? nickname.trim() : '';
+    if (!nick) return text;
+    var escaped = nick.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try {
+      return text.replace(new RegExp(escaped, 'gi'), replacement || '[nickname]');
+    } catch (_) { return text; }
   }
 
   var state = { story: null, id: null, page: 0, auto: false, showZh: true, speakSeq: 0, startedAt: 0 };

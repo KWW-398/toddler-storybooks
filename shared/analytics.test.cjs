@@ -377,7 +377,7 @@ check('one exit per visible interval, including a restore from back/forward cach
   }
 });
 
-check('free speech, nested properties and forged story fields are scrubbed at the SDK boundary',()=>{
+check('speech alternatives keep their raw text with contact details masked, and nested properties are dropped',()=>{
   const e=posthogEnv(FULL,{path:'/labs/my-story/'});
   e.win.MyStoryGen=require('../labs/my-story/stories.js');
   const {calls}=loadPosthog(e);
@@ -388,11 +388,13 @@ check('free speech, nested properties and forged story fields are scrubbed at th
       ({transcript,confidence:i/10,extra:'private',audio:'secret'}))});
   e.drain();
   const story=calls.capture.find(x=>x.event==='my_story').properties;
-  assert.ok(story.story_en && story.story_zh && story.toy==='custom toy');
+  assert.equal(story.story_en, 'secret'); // page-supplied story text is kept (contact details masked)
   const alts=calls.capture.find(x=>x.event==='voice_result').properties.alternatives;
-  assert.deepEqual(alts.map(a=>a.transcript),['jump','[redacted]','[redacted]','[redacted]','[redacted]','jumping']);
+  assert.deepEqual(alts.map(a=>a.transcript),['jump!','[email]','[number]','陳小明','[ip]','jumping']);
   assert.deepEqual(alts.map(a=>a.confidence),[0,.1,.2,.3,.4,.5]);
-  assert.doesNotMatch(JSON.stringify(calls.capture),/secret|@|private|1\.2\.3\.4|0912|陳小明/i);
+  assert.doesNotMatch(JSON.stringify(calls.capture),/@|private|1\.2\.3\.4|0912/i);
+  assert.match(story.story_en || '', /./);
+  assert.ok(!('nickname' in story));
 });
 
 check('every source page loads config and analytics once and has a distinct safe route label',()=>{

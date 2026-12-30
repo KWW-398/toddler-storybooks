@@ -120,7 +120,7 @@ test('My Story logs a neutral bilingual rendering of all five templates and type
   assert.equal(events('story_exit').at(-1).completed, true);
 });
 
-test('My Story masks all free text, including parent translations, and ignores forged story properties', () => {
+test('My Story logs parent-typed toy, place and word text and translations, but never the nickname', () => {
   const {get, submit, env} = storyForm();
   const events = require('../analytics-fixture.cjs')(env, 'my-story');
   get('nickname').value = 'PrivateLabel';
@@ -132,8 +132,14 @@ test('My Story masks all free text, including parent translations, and ignores f
   const [safe] = events('my_story');
   assert.equal(safe.translated, true);
   assert.deepEqual([safe.toy_index, safe.place_index, safe.word_index], [-1, -1, -1]);
-  env.Analytics.track('my_story', {...safe, toy:'private text', story_en:'personal data', story_zh:'私人資料'});
-  assert.doesNotMatch(JSON.stringify(events('my_story')), /private|personal|私人資料/i);
+  assert.equal(safe.toy_input, '私人資料');
+  assert.equal(safe.place_en_input, 'personal place');
+  assert.match(safe.story_en, /personal toy/);
+  assert.doesNotMatch(JSON.stringify(events('my_story')), /privatelabel/i);
+  env.Analytics.track('my_story', {...safe, toy:'reach me at parent@example.com', nickname:'PrivateLabel'});
+  const forged = events('my_story').at(-1);
+  assert.equal(forged.toy, 'reach me at [email]');
+  assert.ok(!('nickname' in forged));
 });
 
 test('My Story remains usable when analytics methods throw or reject', () => {

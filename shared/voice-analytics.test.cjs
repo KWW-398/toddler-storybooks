@@ -217,7 +217,7 @@ test('throwing and rejected analytics never interrupt a match or local progress'
   }
 });
 
-test('the central filter keeps rank, confidence and approved speech, removes free text', async () => {
+test('the central filter keeps rank, confidence and the raw recognized speech, masking contact details', async () => {
   const { sanitize } = require('./analytics.js');
   const b = browser();
   const t = b.ask({ synonyms:['cars', 'not a known alias'] });
@@ -231,7 +231,11 @@ test('the central filter keeps rank, confidence and approved speech, removes fre
   assert.deepEqual(alts[0], {rank:1, transcript:'car', confidence:.76});
   assert.equal(alts[1].confidence,.21);
   assert.equal(alts[2].confidence,null);
-  assert.doesNotMatch(JSON.stringify(events), /private|192\.0|known alias|known word/);
+  assert.doesNotMatch(JSON.stringify(events), /private@|192\.0/);
+  assert.equal(alts[1].transcript, '[email]');
+  assert.equal(alts[2].transcript, '[ip]');
+  assert.equal(alts[3].transcript, 'not a known word');
+  assert.match(JSON.stringify(events), /not a known alias/);
 });
 
 test('a pending permission times out and ignores any delayed stream', async () => {

@@ -96,7 +96,7 @@ function browser(pathname, options = {}) {
   w.Analytics.useAdapter('test');
   function run(file) {
     const source = fs.readFileSync(require.resolve('../' + file),'utf8')
-      .replace("import('./fullscreen.js?v=2')", "Promise.resolve({installFullscreen:()=>({start(){}})})");
+      .replace(/import\('\.\/fullscreen\.js(?:\?v=[A-Za-z0-9]+)?'\)/, "Promise.resolve({installFullscreen:()=>({start(){},showControls(){},isActive(){return false}})})");
     vm.runInContext(source, w, {filename:file});
   }
   function say(...texts) {
@@ -155,7 +155,7 @@ test('narration starts with Original, then ElevenLabs changes apply immediately'
   assert.deepEqual(b.properties('narration_choice').map(e=>e.voice),['Original','ElevenLabs']);
 });
 
-test('the command listener keeps every rank and confidence, redacts unknown text and still turns the page', async () => {
+test('the command listener keeps every rank, confidence and the raw recognized text and still turns the page', async () => {
   const b = browser('/books/what-can-momo-do/');
   openBook(b);
   await b.advance(500);
@@ -165,9 +165,9 @@ test('the command listener keeps every rank and confidence, redacts unknown text
   assert.equal(result.source,'commands');
   assert.equal(result.is_final,true);
   assert.deepEqual(Array.from(result.alternatives,a=>[a.rank,a.transcript,a.confidence]),[
-    [1,'next',0.89],[2,'back',0.31],[3,'[redacted]',0.31]
+    [1,'next',0.89],[2,'back',0.31],[3,'sensitive details',0.31]
   ]);
-  assert.equal(JSON.stringify(b.events).includes('sensitive details'),false);
+  assert.equal(JSON.stringify(b.events).includes('sensitive details'),true);
   assert.equal(b.w.__reader.index,1);
   assert.equal(b.properties('page_turn')[0].method,'voice');
 });
