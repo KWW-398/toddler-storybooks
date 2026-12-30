@@ -1,0 +1,99 @@
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; background: #fff8e8; color: #4a3426;
+  font-family: "Nunito", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+}
+.top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+.top .home { font-size: 28px; text-decoration: none; }
+.top h1 { font-size: 1.15rem; margin: 0; font-weight: 800; }
+.top h1 small { font-weight: 600; opacity: .75; margin-left: 6px; }
+main { padding: 0 12px 24px; }
+#stage {
+  position: relative; width: min(100%, 960px); margin: 0 auto; aspect-ratio: 16 / 9;
+  background: #000; border-radius: 18px; overflow: hidden; box-shadow: 0 8px 28px rgba(76,48,27,.25);
+}
+#videoMount, #videoMount iframe, #videoMount video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#videoMount video { object-fit: contain; background: #000; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 700; pointer-events: none; }
+.loading[hidden] { display: none; }
+
+.layer { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(40, 26, 16, .45); z-index: 5; padding: 12px; }
+.layer[hidden] { display: none; }
+.card { background: #fffaf0; border-radius: 22px; padding: 18px 22px; max-width: 520px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.card p { margin: 8px 0; }
+.card .big { font-size: clamp(1.2rem, 3.2vw, 1.8rem); font-weight: 800; }
+.start { font: inherit; font-size: clamp(1.1rem, 3vw, 1.5rem); font-weight: 800; border: 0; border-radius: 999px; padding: 12px 30px; background: #f28c38; color: #fff; cursor: pointer; box-shadow: 0 4px 0 #c9651d; }
+.start:active { transform: translateY(2px); box-shadow: 0 2px 0 #c9651d; }
+.grownup { font-size: .78rem; opacity: .6; }
+.card .big span { display: inline-block; }
+.layer .card { position: relative; z-index: 1; }
+.err { color: #b3261e; font-weight: 700; }
+
+#cue {
+  position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%);
+  z-index: 6; display: flex; align-items: center; gap: clamp(10px, 2vw, 22px);
+  width: min(94%, 640px); padding: clamp(8px, 1.6vw, 16px) clamp(12px, 2.4vw, 24px);
+  background: #fffaf0; border: 4px solid #f0c987; border-radius: 28px;
+  box-shadow: 0 8px 26px rgba(0,0,0,.3); --level: 0;
+  animation: pop .25s ease-out;
+}
+#cue[hidden] { display: none; }
+@keyframes pop { from { transform: translateX(-50%) scale(.85); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+.mic {
+  position: relative; flex: none; width: clamp(64px, 12vw, 110px); height: clamp(64px, 12vw, 110px);
+  border-radius: 50%; display: grid; place-items: center; background: #ffe1b8; color: #d4622a;
+  transform: translateY(calc(var(--level) * -10px)) scale(calc(1 + var(--level) * .28));
+  transition: transform .06s ease-out, background .12s;
+}
+.mic svg { width: 58%; height: 58%; position: relative; z-index: 1; }
+.mic .ring { position: absolute; inset: -6px; border-radius: 50%; border: 4px solid rgba(242,140,56,.55); animation: pulse 1.6s ease-out infinite; }
+.mic .ring.r2 { animation-delay: .8s; }
+@keyframes pulse { from { transform: scale(.9); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
+.mic.hearing { background: #c9f2d8; color: #167c4b; }
+.cue-copy { min-width: 0; flex: 1; }
+.q-en { font-size: clamp(1.2rem, 3.6vw, 2.1rem); font-weight: 900; color: #c65337; line-height: 1.1; }
+.q-zh { font-size: clamp(1rem, 2.6vw, 1.5rem); font-weight: 700; color: #8a5b3d; }
+.cue-status { font-size: clamp(.95rem, 2.2vw, 1.25rem); font-weight: 800; margin-top: 4px; }
+.mic.hearing ~ .cue-copy .cue-status { color: #167c4b; }
+#cue[data-listen="success"] { background: #fff1b8; border-color: #e8b82e; }
+#cue[data-listen="modeling"], #cue[data-listen="final-model"] { border-color: #8bb4df; }
+.meter { display: flex; align-items: center; gap: 4px; height: 18px; margin-top: 6px; }
+.meter i { display: block; width: clamp(12px, 2vw, 18px); height: 7px; border-radius: 5px; background: #eadfc9; }
+.meter i:nth-child(2), .meter i:nth-child(6) { height: 11px; }
+.meter i:nth-child(3), .meter i:nth-child(5) { height: 14px; }
+.meter i:nth-child(4) { height: 18px; }
+.meter i.on { background: #35a66f; }
+.tries { font-size: .75rem; color: #846d5b; margin-top: 2px; }
+
+.approve {
+  position: absolute; top: 8px; right: 8px; z-index: 7; width: 38px; height: 38px; padding: 0;
+  border: 1px solid rgba(255,255,255,.25); border-radius: 50%; background: rgba(255,250,238,.25);
+  color: rgba(255,255,255,.55); font-size: 16px; cursor: pointer;
+}
+#stage[data-phase="question"] .approve { background: rgba(255,250,238,.45); color: rgba(90,61,43,.6); }
+
+.poc { text-align: center; font-size: .8rem; opacity: .65; margin: 12px auto 4px; max-width: 720px; }
+.poc a { color: inherit; }
+
+@media (max-width: 520px) {
+  #cue { flex-direction: row; bottom: 2%; }
+  .top h1 { font-size: 1rem; }
+}
+
+/* Phones held upright: the 16:9 stage is too short for the cards, so put them under the video. */
+@media (max-width: 700px) and (orientation: portrait) {
+  #stage { aspect-ratio: auto; overflow: visible; background: transparent; box-shadow: none; }
+  #videoMount { position: relative; inset: auto; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; }
+  .loading { bottom: auto; aspect-ratio: 16 / 9; }
+  .layer { position: static; background: transparent; padding: 10px 0 0; }
+  .card { box-shadow: 0 4px 16px rgba(76,48,27,.18); width: 100%; }
+  #cue { position: static; transform: none; width: 100%; margin-top: 10px; animation: none; }
+  .approve { top: 6px; }
+}
+
+/* Short landscape screens (phones sideways): keep the whole video, and the cue, on screen. */
+@media (orientation: landscape) and (max-height: 560px) {
+  #stage { width: min(100%, calc((100vh - 84px) * 16 / 9)); }
+  .top { padding: 4px 16px; }
+}
