@@ -112,8 +112,46 @@
     clearTimeout(micTimer);
     listening = true;
     status();
+    const currentPage = pages[page], currentTurn = turn;
+    const forgiving = window.StoryVoice && !answered && currentPage.answers.length ? {
+      choices: currentPage.answers.map(a => ({label:a.answer, zh:a.zh, synonyms:(a.words||[]).concat(a.zh?[a.zh]:[])})),
+      // The parent reads these stories aloud, so give the family more time between turns.
+      settings: {silenceTimeoutMs: Math.max(window.RetryFlow.loadSettings().silenceTimeoutMs || 6500, 10000)},
+      modelText: currentPage.answers.length === 1 ? currentPage.answers[0].answer :
+        currentPage.answers.map(a => a.answer).join(' Or: '),
+      reject(texts) {
+        const t = String(texts[0] || '').toLowerCase();
+        if (/\b(?:or|either)\b/.test(t) || t.includes('還是')) return true;
+        return false;
+      },
+      exact(text) {
+        return currentPage.answers.findIndex(a => mic.match(text,a) === 'answer');
+      },
+      command(texts) {
+        const first = texts[0] || '';
+        const action = /^(?:collection|go to collection|回系列|系列)[.!。]?$/i.test(first) ? 'collection' : mic.match(first);
+        if (!action) return null;
+        return () => {
+          if (action === 'home' || action === 'collection') leave(action);
+          else if (action === 'next') move(1);
+          else if (action === 'back') move(-1);
+          else if (action === 'again') render(page);
+          else if (action === 'start') render(0);
+          else if (action === 'off' || action === 'pause') { stop(); tools(); }
+        };
+      },
+      choose(res) {
+        if (turn !== currentTurn) return;
+        listening = false;
+        reply(currentPage.answers[res.choiceIndex] || currentPage.answers[0]);
+        // reply() restarts listening only if it was listening; resume command listening here.
+        if (!listening && reading && !ended) listen();
+      }
+    } : null;
     mic.start({
       lang:language.value,
+      forgiving,
+      position:'top',
       onReady: () => { ready = true; status(); },
       onError: reason => {
         stop();
@@ -259,7 +297,8 @@
     resumeAfterPicker = false;
     tools();
   };
-  byId('start').onclick = () => begin(true);
+  byId('start').onclick = () => { if (window.StoryVoice) window.StoryVoice.unlock(); begin(true); };
+  byId('mic').addEventListener('click', () => { if (window.StoryVoice && !listening) window.StoryVoice.unlock(); }, true);
   byId('noMic').onclick = () => begin(false);
   byId('restart').onclick = () => { if (window.Analytics) window.Analytics.open('picture', 'woodland-' + slug, true); begin(restartWithMic); };
   byId('back').onclick = () => move(-1);

@@ -200,6 +200,107 @@
   }
   function afterCheckpoint() { const i = stepIdx; cp = null; attempt = 0; runStep(i + 1); }
 
+  let voiceFlow = null;
+  function endVoiceFlow() {
+    const f = voiceFlow; voiceFlow = null;
+    if (f) f.cancel();
+  }
+
+  function startForgiving(my) {
+    const c = cp;
+    let modelCount = 0;
+    let mine = null;
+    const langs = ['en-US'];
+    if (!zhUnsupported) langs.push('zh-TW');
+    mine = window.StoryVoice.ask({
+      choices: [{label:c.answer, zh:c.answerZh, synonyms:c.answers}],
+      others:c.others,
+      modelText:c.answer.charAt(0).toUpperCase()+c.answer.slice(1)+'! '+c.answer.charAt(0).toUpperCase()+c.answer.slice(1)+'!',
+      langs,
+      position:'top',
+      settings:{silenceTimeoutMs:LISTEN_MS},
+      evaluate(texts, final, n, threshold) {
+        const j = judgeAny(texts,c);
+        dbg('heard "'+texts.join('" | "')+'" -> '+(j||'no answer')+' @ '+c.id);
+        // The top transcript decides if the child repeated the question or named the wrong choice.
+        const primary=judge(texts[0]||'',c);
+        const s0=normalize(texts[0]||'');
+        const echoed=(/ (?:or|還是) /.test(s0)) || s0.trim()===normalize(c.question||'').trim();
+        if(echoed || primary==='other') return {reject:true,score:0};
+        if(primary==='correct') return {accept:c.answer,index:0,score:1,transcript:texts[0]};
+        if(j==='correct'){
+          const t=texts.find(x=>judge(x,c)==='correct');
+          return {accept:c.answer,index:0,score:1,transcript:t};
+        }
+        let best=0,bestText='';
+        for(const t of texts){
+          if(!t)continue;
+          const own=window.RetryFlow.scoreAttempt([t],c.answer,c.answers).score;
+          let other=0;
+          for(const o of c.others){
+            if(/[\u3400-\u9fff]/.test(o))continue;
+            other=Math.max(other,window.RetryFlow.scoreAttempt([t],o).score);
+          }
+          // A clearly different choice remains wrong on tries before the last one.
+          if(other>=threshold && other>own && threshold>0)continue;
+          if(own>best){best=own;bestText=t;}
+        }
+        if(threshold>0 && best>=threshold)return {accept:c.answer,index:0,score:best,transcript:bestText};
+        return {score:best};
+      },
+      feedback(which,text) {
+        if(voiceFlow!==mine) return Promise.resolve(true);
+        let clip=null;
+        if(which==='success')return Promise.resolve(true); // Miss Sunny's praise clip follows.
+        if(which==='modeling'){
+          modelCount++;
+          if(modelCount===1)clip=c.hint;
+          else return Promise.resolve(false);
+        }
+        if(which==='final-model')clip=c.model;
+        if(!clip)return Promise.resolve(false);
+        return new Promise(resolve=>{
+          listenEl.hidden=true;
+          setPhase('feedback',(which==='final-model'?'model ':'hint ')+c.id);
+          playClip(clip,resolve);
+        });
+      },
+      onState(st) {
+        if(voiceFlow!==mine)return;
+        attempt=st.tryNumber;
+        if(st.phase==='listening'){
+          listenEl.hidden=false;
+          setPhase('listen',c.id+' try '+attempt);
+        } else if(st.phase==='modeling'||st.phase==='final-model'){
+          listenEl.hidden=true;
+        } else if(st.phase==='success'){
+          listenEl.hidden=true;
+        }
+      },
+      onRecognitionError(err) {
+        if(err==='not-allowed'||err==='service-not-allowed'){
+          micBlocked=true;
+          note('Microphone blocked. A grown-up can press Space when the child answers. · 麥克風被封鎖，大人可按空白鍵');
+        }
+      },
+      onResult(res) {
+        if(voiceFlow!==mine)return;
+        voiceFlow=null;
+        if(cp!==c)return;
+        listenEl.hidden=true;
+        if(res.reason==='final-model'){
+          afterCheckpoint();
+          return;
+        }
+        if(res.passed){
+          setPhase('feedback','praise '+c.id+' ('+res.reason+')');
+          playClip(c.praise,afterCheckpoint);
+        }
+      }
+    });
+    voiceFlow=mine;
+  }
+
   function startListening() {
     const my = ++token;
     pauseAll();                         // stay on the last frame
@@ -211,6 +312,7 @@
     clearTimeout(tailTimer);
     tailTimer = setTimeout(() => {
       if (my !== token) return;
+      if (window.StoryVoice) { listenEl.hidden = false; startForgiving(my); return; }
       listenEl.hidden = false;
       listenEndsAt = Date.now() + LISTEN_MS;
       startRec('en-US');
@@ -230,6 +332,7 @@
   }
   let zhUnsupported = false;
   function stopListening() {
+    endVoiceFlow();
     clearTimeout(listenTimer); clearTimeout(tailTimer); clearTimeout(langTimer);
     stopRec();
     listenEl.hidden = true;
@@ -237,6 +340,10 @@
   function hideListen() { listenEl.hidden = true; }
 
   function onHeard(texts, source) {
+    if(voiceFlow && source==='simulated'){
+      if(phase==='listen')voiceFlow.simulateRecognition(texts,true);
+      return;
+    }
     if (phase !== 'listen' || !cp || listenEl.hidden) { dbg('heard "' + texts.join('" | "') + '" ignored (' + phase + ')'); return; }
     const j = judgeAny(texts, cp);
     dbg('heard "' + texts.join('" | "') + '" (' + source + ') -> ' + (j || 'no answer') + ' @' + cp.id);
@@ -244,6 +351,10 @@
     // a wrong answer: keep listening until the window ends, he may try again
   }
   function onCorrect(why) {
+    if(voiceFlow && why==='grown-up key'){
+      voiceFlow.approve();
+      return;
+    }
     if (phase !== 'listen' || !cp) return;
     if (why === 'voice' && window.Analytics) {
       window.Analytics.track('retry_attempt', { word: cp.answer, try: attempt, passed: true, score: 1 });
@@ -380,6 +491,7 @@
   function start() {
     if (started) return;
     started = true;
+    if(window.StoryVoice)window.StoryVoice.unlock();
     goFullscreen();
     primeMic();
     startEl.classList.add('gone');
@@ -396,7 +508,8 @@
     if (!started) { if (CORRECT_KEYS.includes(k)) { e.preventDefault(); start(); } return; }
     if (CORRECT_KEYS.includes(k)) {
       e.preventDefault();
-      if (phase === 'listen') onCorrect('grown-up key');
+      if (voiceFlow && cp) voiceFlow.approve();
+      else if (phase === 'listen') onCorrect('grown-up key');
       else if (phase === 'end') restart();
       return;
     }
@@ -406,6 +519,7 @@
     }
   });
   $('againBtn').addEventListener('click', restart);
+  window.addEventListener('pagehide', endVoiceFlow);
 
   // Preload the opening clips while the start screen is up (after we know which clips exist).
   availReady.then(() => preloadFrom(0));

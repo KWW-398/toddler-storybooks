@@ -849,6 +849,8 @@
     var modelText = params.modelText || (target.charAt(0).toUpperCase() + target.slice(1) + '!');
     var promptText = params.promptText || ('Can you say ' + target + '?');
     var chosenTarget = null;
+    var chosenIndex = null;
+    var currentChoice = null;
     var useMic = params.useMic !== false;
     var useTts = params.useTts !== false;
 
@@ -904,6 +906,7 @@
     }
 
     function clearTimers() {
+      clearTimeout(langTimer); langTimer = null;
       clearTimeout(silenceTimer); silenceTimer = null;
       clearTimeout(vadGraceTimer); vadGraceTimer = null;
     }
@@ -922,7 +925,7 @@
       listening = false;
       stopRecognition();
       if (vad) { vad.stop(); vad = null; }
-      if (useTts && typeof window !== 'undefined' && window.speechSynthesis) {
+      if (useTts && typeof window !== 'undefined' && window.speechSynthesis && (!params.storyMode || speakingAppAudio || !params.preserveOtherSpeech)) {
         try { window.speechSynthesis.cancel(); } catch (_) {}
       }
       if (activeSession === controller) activeSession = null;
@@ -938,24 +941,40 @@
 
     var speakGen = 0;
     async function speak(text, opts) {
-      if (!useTts || cancelled) return;
+      if (cancelled) return;
+      var custom = typeof params.feedback === 'function' ? params.feedback : null;
+      if (!useTts && !custom) return;
       var gen = ++speakGen;
       speakingAppAudio = true;
       listening = false;
       stopRecognition();
       if (vad) vad.setMuted(true);
-      await speakText(text, currentSettings(), opts);
+      if (custom) {
+        var played = await custom(lastPhase, text);
+        if (played === false && !cancelled && useTts) await speakText(text, currentSettings(), opts);
+      } else {
+        await speakText(text, currentSettings(), opts);
+      }
       if (gen !== speakGen) return;
       speakingAppAudio = false;
       if (vad) vad.setMuted(false, 350);
     }
 
+    var langIndex = 0;
+    var langTimer = null;
+    var disabledLangs = {};
+    function currentLang() {
+      var langs = params.langs || (params.lang ? [params.lang] : ['en-US']);
+      var l = langs[langIndex % langs.length];
+      if (disabledLangs[l]) l = langs[0] && !disabledLangs[langs[0]] ? langs[0] : 'en-US';
+      return l;
+    }
     function startRecognitionForTurn() {
       stopRecognition();
       if (!useMic || !SR || cancelled || !listening) return;
       try {
         rec = new SR();
-        rec.lang = 'en-US';
+        rec.lang = currentLang();
         rec.continuous = false;
         rec.interimResults = true;
         rec.maxAlternatives = 5;
@@ -981,6 +1000,11 @@
         rec.onerror = function (ev) {
           var er = ev && ev.error;
           emitDebug({ type: 'asr-error', error: er });
+          if (er === 'language-not-supported' && params.langs && mine.lang !== 'en-US') {
+            disabledLangs[mine.lang] = true;
+            langIndex = 0;
+            return;
+          }
           if (typeof params.onRecognitionError === 'function') {
             if (er === 'not-allowed' || er === 'service-not-allowed' || er === 'audio-capture' || er === 'language-not-supported') fatalAsr = true;
             params.onRecognitionError(er, { vadActive: !!(vad && vad.isActive()) });
@@ -1036,6 +1060,7 @@
         matchedVia: via || bestOverall.via,
         target: target,
         chosen: chosenTarget || target,
+        choiceIndex: chosenIndex != null ? chosenIndex : currentChoice,
         vadTriggered: vadTriggeredAny
       });
     }
@@ -1125,7 +1150,23 @@
           return;
         }
       }
-      var scored = scoreAttempt(alts, target, synonyms);
+      var scored;
+      if (typeof params.evaluate === 'function') {
+        var evl = params.evaluate(texts, isFinal, tryNumber, threshold) || {};
+        if (evl.wait) return;
+        if (evl.accept) {
+          if (evl.accept !== target) chosenTarget = evl.accept; else chosenTarget = null;
+          chosenIndex = evl.index;
+          handleMatch(typeof evl.score === 'number' ? evl.score : 1, evl.transcript || texts[0], 'story-word', 'match');
+          return;
+        }
+        var finalTranscript = texts.filter(Boolean)[0] || '';
+        scored = { score: Math.max(0, Math.min(0.99, evl.score || 0)), bestTranscript: evl.ignore ? '' : finalTranscript, matchedVia: evl.reject ? 'rejected' : 'none', details: [] };
+        if (evl.reject) scored.score = Math.min(scored.score, Math.max(0, threshold - 0.01));
+        if (threshold === 0 && evl.finalChoice != null) currentChoice = evl.finalChoice;
+      } else {
+        scored = scoreAttempt(alts, target, synonyms);
+      }
 
       emitDebug({
         type: 'asr-result',
@@ -1230,6 +1271,18 @@
       emitDebug({ type: 'listen-start', tryNumber: tryNumber, maxTries: s.maxTries, threshold: threshold });
 
       startRecognitionForTurn();
+
+      if (params.langs && params.langs.length > 1 && useMic) {
+        var switchLang = function () {
+          if (!listening || cancelled || settled || speakingAppAudio) return;
+          if (!((vad && vad.isSpeaking()) || vadGraceTimer)) {
+            langIndex++;
+            startRecognitionForTurn();
+          }
+          langTimer = setTimeout(switchLang, 3000);
+        };
+        langTimer = setTimeout(switchLang, 3000);
+      }
 
       if (params.openEnded) return;
       var extended = 0;

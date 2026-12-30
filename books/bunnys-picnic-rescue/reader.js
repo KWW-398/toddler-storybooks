@@ -270,12 +270,55 @@
 
   // Only accept a child reply once a question has finished. The small
   // listening badge is shown only when the browser actually starts hearing.
+  function forgiveTurn(t) {
+    const others=[];
+    Object.keys(names).forEach(md=>{
+      (data[md]||[]).forEach(pg=>{
+        if(pg.turn && pg.turn.answer!==t.answer) others.push(pg.turn.answer);
+      });
+    });
+    // Remove other answers that this turn also accepts.
+    const distinct=others.filter((o,i)=>others.indexOf(o)===i && mic.match(o,t)!=='answer');
+    return {
+      choices:[{label:t.answer,zh:t.zh,synonyms:[t.zh,...(t.words||[])].filter(Boolean)}],
+      others:distinct,
+      modelText:t.answer,
+      exact(text){return mic.match(text,t)==='answer'?0:-1;},
+      command(texts){
+        const first=texts[0]||'';
+        if(mic.match(first,t)==='answer')return null;
+        for(const words of texts.slice(0,1)){
+          const cmd=mic.match(words,null);
+          if(!cmd)continue;
+          return ()=>{
+            if(cmd==='home')home();
+            else if(cmd==='off')toggleMic();
+            else if(cmd==='pause')pauseToggle();
+            else if(cmd==='start')show(firstIndex());
+            else if(cmd==='next')move(1);
+            else if(cmd==='back')move(-1);
+            else if(cmd==='again')show(pageIndex);
+          };
+        }
+        return null;
+      },
+      choose(res){
+        if(!answering)return;
+        listening=false;updateMic();
+        if(res.reason==='final-model')answer(true);
+        else answer(false,res.bestTranscript && res.bestTranscript!=='(voice attempt)'?res.bestTranscript:t.answer);
+      }
+    };
+  }
+  function firstIndex(){return first;}
   function listen(ready=()=>{}) {
     let once=false;
     const begin=()=>{if (!once) {once=true;ready();}};
     if (!enabled) {updateMic(); begin(); return;}
     mic.start({
       lang:$('language').value,
+      forgiving:answering && window.StoryVoice ? forgiveTurn(current().turn) : null,
+      showIndicator:!!window.StoryVoice,
       onReady(){listening=true; updateMic(); begin();},
       onInput(phrases) {
         for (const words of phrases) {
@@ -296,6 +339,9 @@
       onError(reason) {
         enabled=listening=false;updateMic();notice(reason+' · Tap to join in');
         begin();
+        if(window.StoryVoice && answering && active){
+          if(auto())later(()=>answer(true),5200);
+        }
       }
     });
   }
@@ -334,6 +380,7 @@
     if (hinted) captions(p.lines[p.lines.length-(t.finishLine?2:1)]);
     updateMic();
     listen(()=>{
+      if (enabled && window.StoryVoice) return; // RetryFlow owns hints, retries and the final fallback.
       if (!hinted) later(hint,4400);
       else if (auto()) later(()=>answer(true),5200);
     });
@@ -428,6 +475,7 @@
   if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) $('full').hidden=true;
   function start(withMic) {
     active=true;enabled=withMic&&mic.supported;
+    if(enabled&&window.StoryVoice)window.StoryVoice.unlock();
     unlockSound();
     document.body.classList.add('reading');
     $('welcome').hidden=true;$('reader').hidden=false;

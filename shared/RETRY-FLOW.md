@@ -100,3 +100,11 @@ After each page is read, the book asks for the next action. The child can still 
 or "next", "back", "again" or "home". A bunny indicator moves with the child's voice.
 Parent override: press Enter, or double-tap the small check mark in the top-right corner.
 Test: `python3 books/what-can-momo-do/momo.headless_check.py`.
+
+## All voice stories
+
+The same listener is used by the other action-word books, The Vehicle Trip's choices, the Talk Together
+books, Bunny's Picnic Rescue, the Woodland read-together books and Miss Sunny. `shared/story-voice.js`
+provides the shared listening indicator and parent override. Pages that only listen for page-turn commands
+show the volume indicator but do not use the retry ladder.
+Test: `python3 shared/story-voice.headless_check.py`.

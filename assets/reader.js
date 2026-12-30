@@ -5,8 +5,10 @@
   var BOOK = window.BOOK;
   if (!BOOK || !BOOK.pages || !BOOK.pages.length) { return; }
   var pages = BOOK.pages;
-  // Only What Can Momo Do? opts into the forgiving spoken-word ladder for now.
-  var MOMO = BOOK.id === 'what-can-momo-do' && !!window.RetryFlow;
+  // All action-word books use the forgiving spoken-word ladder.
+  var MOMO = (BOOK.id === 'what-can-momo-do' || !!(BOOK.verbs && BOOK.verbs.length)) && !!window.RetryFlow;
+  var SHARED_VOICE = !MOMO && !!window.StoryVoice;
+  var sharedVoice = null;
   var momo = null;
   // Branching book (choose-your-own-adventure): pages link with "next" (page id) and choice pages
   // carry "choice": [{ label, emoji, to, words: "regex alternatives" }, ...]. Only such books change behaviour.
@@ -201,6 +203,7 @@
     if (token !== playToken) return;
     // A looping video reports each wrap. Only the first one ends the narration.
     if (MOMO && momo && videoNarrates(idx) && token === vidNarrToken && momo.ready && !audioPlaying) return;
+    if (SHARED_VOICE && sharedVoice && videoNarrates(idx) && token === vidNarrToken && sharedVoice.ready && !audioPlaying) return;
     questionDoneIdx = narrIdx;
     if (BRANCH) setTimeout(updateChoiceUI, 0);
     var wasPlaying = audioPlaying;
@@ -208,6 +211,7 @@
     pausedForAudio = false;
     if (wasPlaying) { audioEndedAt = Date.now(); audioEndedIdx = idx; }
     updateListen();
+    if (SHARED_VOICE && sharedVoice) sharedVoice.narrationDone(wasPlaying);
     if (MOMO) {
       if (momo) momo.narrationDone();
       scheduleRec(450);
@@ -218,6 +222,7 @@
 
   function playPage() {
     if (MOMO && momo) momo.narrationStart();
+    if (SHARED_VOICE && sharedVoice) sharedVoice.narrationStart();
     stopAudio();
     var token = playToken;
     narrIdx = idx;
@@ -241,6 +246,7 @@
   }
   function playPageAudioOnly() {
     if (MOMO && momo) momo.narrationStart();
+    if (SHARED_VOICE && sharedVoice) sharedVoice.narrationStart();
     stopAudio();
     var token = playToken;
     var src = audioFor(idx);
@@ -541,6 +547,7 @@
   }
   function speakPage() {
     if (MOMO && momo) momo.narrationStart();
+    if (SHARED_VOICE && sharedVoice) sharedVoice.narrationStart();
     stopAudio();
     narrIdx = idx;
     var token = playToken;
@@ -815,7 +822,7 @@
   // ---------- speech recognition ----------
   var SR = null;
   try { SR = window.SpeechRecognition || window.webkitSpeechRecognition || null; } catch (e) { SR = null; }
-  var supported = (!!SR || (MOMO && window.RetryFlow.getCapabilities().vad)) && window.isSecureContext;
+  var supported = (!!SR || ((MOMO || (SHARED_VOICE && BRANCH)) && window.RetryFlow.getCapabilities().vad)) && window.isSecureContext;
   var rec = null;
   var recRunning = false;
   var recStarting = false;
@@ -1013,6 +1020,7 @@
 
   function startRec() {
     if (mode === 'off' || document.hidden) return;
+    if (SHARED_VOICE && sharedVoice && sharedVoice.start()) return;
     if (MOMO && momo) {
       var own = momo.start();
       if (own) return;
@@ -1125,6 +1133,7 @@
       window.RetryFlow.unlockAudio();
       momo.cancel();
     }
+    if (SHARED_VOICE && sharedVoice) sharedVoice.modeChange();
     var was = mode;
     mode = newMode;
     restartFails = 0;
@@ -1162,12 +1171,13 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       if (MOMO && momo) momo.cancel();
+      if (SHARED_VOICE && sharedVoice) sharedVoice.stop();
       stopRec();
       if (spokenPage) stopAudio();
       if (vid && !vid.hidden) pauseVideoQuietly();
       if (audioPlaying && !player.paused) { pausedByHide = true; try { player.pause(); } catch (e) {} }
     } else {
-      if (MOMO && momo && mode !== 'off') scheduleRec(450);
+      if (((MOMO && momo) || (SHARED_VOICE && sharedVoice)) && mode !== 'off') scheduleRec(450);
       if (actx && actx.state !== 'running' && actx.resume) { try { actx.resume(); } catch (e) {} }
       if (vid && !vid.hidden && !(HOLD && holdPage(idx) && vid.ended)) { var vp = vid.play(); if (vp && vp.catch) vp.catch(function () {}); }
       if (HOLD && !document.hidden) maybeHoldContinue();
@@ -1602,6 +1612,109 @@
         get vadEvents() { return vadEvents; }
       };
     })();
+  }
+
+  if (SHARED_VOICE) {
+    sharedVoice = (function () {
+      var done = false, ctrl = null;
+      function stop() {
+        var c = ctrl; ctrl = null;
+        if (c) c.cancel();
+        window.StoryVoice.stopMonitor();
+      }
+      function choices() {
+        return pages[idx].choice.map(function (o) {
+          var label = o.label.toLowerCase();
+          var zh = ({ car: '汽車', train: '火車', rocket: '火箭', airplane: '飛機', beach: '海灘', park: '公園' })[label] || '';
+          var extra = ({
+            car: ['cars', 'car car'],
+            train: ['trains', 'choo choo'],
+            rocket: ['rockets'],
+            airplane: ['aeroplane', 'plane', 'planes', 'airplanes'],
+            beach: ['beaches'],
+            park: ['parks']
+          })[label] || [];
+          return { label: label, zh: zh, synonyms: extra.concat(zh ? [zh] : []) };
+        });
+      }
+      function start() {
+        if (isChoice(idx)) {
+          if (!done || audioPlaying) return mode !== 'always';
+          if (ctrl) return true;
+          clearTimeout(recTimer); clearTimeout(startWatch);
+          dropRec(); recRunning = false; recStarting = false;
+          var pageAt = idx, list = choices(), mine = null;
+          var others = [];
+          pages.forEach(function (p) {
+            (p.choice || []).forEach(function (o) {
+              var l = o.label.toLowerCase();
+              if (!list.some(function (c) { return c.label === l; }) && others.indexOf(l) < 0) others.push(l);
+            });
+          });
+          mine = window.StoryVoice.ask({
+            choices: list,
+            others: others,
+            reject: function (texts) { return looksLikeQuestion(texts[0] || '', pageAt); },
+            exact: function (text, i) {
+              if (i > 0) return -1;
+              var hits = choiceIn(text, pageAt);
+              return hits.length === 1 ? hits[0].k : -1;
+            },
+            command: function (texts, final) {
+              var first = classifyOne(texts[0]);
+              if (!first || first.cmd.indexOf('choice:') === 0) return null;
+              if ((first.cmd === 'again' || first.cmd === 'home') && !final) return 'wait';
+              return function () { handleCommand(first.cmd); };
+            },
+            onRecognitionError: function (err, info) {
+              if ((err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') && !info.vadActive) {
+                setTimeout(function () { if (ctrl === mine) micUnavailable(err === 'audio-capture'); }, 0);
+              }
+            },
+            onResult: function (res) {
+              if (ctrl !== mine) return;
+              ctrl = null;
+              if (idx === pageAt && res.passed) choose(res.choiceIndex);
+            }
+          });
+          ctrl = mine;
+          return true;
+        }
+        // Pages without a spoken answer only listen for next / back / again / home.
+        // Show the volume indicator, but leave those commands exactly as they were.
+        if (!audioPlaying && done) {
+          window.StoryVoice.showCommands({
+            label: 'Next / Back',
+            position: 'bottom',
+            onApprove: nextOf(idx) >= 0 ? function () { goNext(); } : null
+          });
+        }
+        return false;
+      }
+      return {
+        start: start,
+        stop: stop,
+        get ready() { return done; },
+        narrationStart: function () { done = false; stop(); },
+        narrationDone: function () {
+          done = true;
+          if (mode !== 'off' && isChoice(idx)) {
+            dropRec(); recRunning = false; recStarting = false;
+            scheduleRec(450);
+          } else if (mode === 'always') {
+            scheduleRec(450);
+          }
+        },
+        modeChange: function () {
+          stop();
+        }
+      };
+    })();
+    document.addEventListener('click', function (e) {
+      var id = e.target && e.target.closest ? e.target.closest('#startBtn, #micBtn, #alwaysBtn') : null;
+      if (id) window.StoryVoice.unlock();
+    }, true);
+    window.addEventListener('pagehide', function () { sharedVoice.stop(); });
   }
 
   // ---------- start ----------

@@ -13,7 +13,8 @@
  let state={book,node:'start'},history=[],started=false,sound=true,now='',resumeMic=false;
  const ended=()=>!page(state).choices.length;
  const clean=t=>t.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
- const speech=storySpeech({report,reply,voiceChanged});
+ const speech=storySpeech({report,reply,voiceChanged,question:storyQuestion});
+
  const icons={
   'Stop!':'✋','Toot toot!':'🚂','Hop in!':'🚃','A hug first!':'🫂','Pond':'💧','Bear’s house':'🏠',
   'Go!':'🟢','Wait!':'✋','Another ride!':'🚂','Bye!':'👋','A boot!':'🥾','Nice hat!':'👒',
@@ -56,6 +57,48 @@
    }
    if (pick<0) return false;
    select(pick); return true;
+ }
+ function storyQuestion() {
+   const p=page(state);
+   if (!started || !p || !p.choices.length || $('guide').open) return null;
+   const snapshot=state;
+   const choices=p.choices.map(c=>({label:c[0],synonyms:[]}));
+   const currentWords=clean(p.words);
+   return {
+     choices,
+     position:'top',
+     useTts:sound,
+     reject(texts) {
+       const t=clean(texts[0]||'');
+       if (!t) return false;
+       if (t===clean(now)||t===currentWords) return true;
+       return /\b(?:or|either|which|shall|should)\b/.test(t);
+     },
+     noFuzzy(texts) {
+       const t=clean(texts[0]||'');
+       return /\b(?:not|never|dont|no)\b/.test(t);
+     },
+     exact(text,i,final) {
+       const t=clean(text);
+       if (!t) return -1;
+       if (i>0 && (!final || t.includes(' ') || /^(?:no|not|dont|yes|stop|either|or|which)$/.test(t))) return -1;
+       if (/^(?:again|replay|repeat|home|back|previous|restart|start over)$/.test(t) && i===0) return -1;
+       return matchReply(snapshot,text);
+     },
+     command(texts,final) {
+       const first=clean(texts[0]||'');
+       const isControl=first==='home' ||
+         /^(?:again|replay|repeat|say (?:it |that )?again|read again|once again)$/.test(first) ||
+         /^(?:please )?(?:turn (?:the )?(?:mic|microphone|voice) off|(?:voice|mic|microphone|voice) off|stop listening)$/.test(first) ||
+         /^(?:turn (?:the )?(?:mic|microphone|voice) off|(?:voice|mic|microphone) off|stop listening)$/.test(first) ||
+         (/^(?:go back|back|previous|previous page|go back please)$/.test(first)&&history.length) ||
+         /^(?:start over|restart|from the beginning)$/.test(first);
+       if (!isControl) return null;
+       if (!final) return 'wait';
+       return ()=>{ reply(texts,true); };
+     },
+     choose(i) { if (state===snapshot) select(i); }
+   };
  }
  function caption(who,words) {
    now=words; speaker.textContent=who; line.textContent='“'+words+'”';

@@ -50,15 +50,51 @@
       try { r.abort(); } catch (_) { try { r.stop(); } catch (_) {} }
     }
   }
+  let flow = null;
   function stop() {
+    const f = flow; flow = null;
+    if (f) f.cancel();
+    if (window.StoryVoice) window.StoryVoice.stopMonitor();
     const old = active;
     active = null;
     if (old) release(old);
   }
 
-  function start({lang = 'en-US', onReady, onInput, onError}) {
+  function start({lang = 'en-US', onReady, onInput, onError, forgiving, showIndicator, position}) {
     stop();
     if (!supported) return onError('Voice unavailable');
+    if (forgiving && window.StoryVoice) {
+      let mine = null;
+      let notified = false;
+      const ready = () => { if (!notified && flow === mine) { notified = true; onReady(); } };
+      mine = window.StoryVoice.ask({
+        ...forgiving,
+        lang,
+        position,
+        onReady: ready,
+        onRecognitionError(err, info) {
+          if (!info.vadActive && ['not-allowed','service-not-allowed','audio-capture'].includes(err)) {
+            setTimeout(() => {
+              if (flow === mine) {
+                flow = null; mine.cancel();
+                onError(err === 'not-allowed' ? 'Mic permission needed' : 'Voice unavailable');
+              }
+            }, 0);
+          }
+        },
+        onResult(res) {
+          if (flow !== mine) return;
+          flow = null;
+          if (res.passed) forgiving.choose(res);
+        }
+      });
+      flow = mine;
+      // The listener is starting. Keep the original ready callback tied to microphone readiness,
+      // but don't wait forever if recognition alone is unavailable.
+      setTimeout(ready, 300);
+      return;
+    }
+
     const s = active = {rec: null, failures: 0};
     function visible() {
       if (active !== s) return false;
@@ -142,7 +178,11 @@
       }
     }
     begin();
+    if (showIndicator && window.StoryVoice) {
+      window.StoryVoice.showCommands({label: languageLabel(lang), position});
+    }
   }
+  function languageLabel(lang) { return lang === 'zh-TW' ? '下一頁 / 上一頁' : 'Next / Back'; }
   window.PicnicMic = {supported, start, stop, match};
 })();
 

@@ -1,10 +1,12 @@
 
 'use strict';
 // One narration or recognition turn at a time. Nothing is written to storage.
-function storySpeech({report, reply, voiceChanged}) {
+function storySpeech({report, reply, voiceChanged, question}) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const Context = window.AudioContext || window.webkitAudioContext;
-  const supported = !!(Recognition && window.isSecureContext);
+  const forgiving = !!(window.StoryVoice && question);
+  const supported = !!((Recognition || (forgiving && window.RetryFlow.getCapabilities().vad)) && window.isSecureContext);
+  let flow = null;
   let ctx, playing, ticket = 0, session, pending, timer, timeout, interimTimer, endTimer;
   let enabled = false, busy = false, canAnswer = false, idleCount = 0;
   let warning = '', micProblem = '', active = false, paused = false;
@@ -12,6 +14,7 @@ function storySpeech({report, reply, voiceChanged}) {
   const soundURL = file => '../../assets/talk/audio/' + file;
 
   function unlock() {
+    if (forgiving) window.StoryVoice.unlock();
     try {
       if (!ctx && Context) ctx = new Context();
       if (ctx && ctx.state !== 'running') ctx.resume().catch(()=>{});
@@ -30,7 +33,12 @@ function storySpeech({report, reply, voiceChanged}) {
   function preload(...filesToRead) {
     filesToRead.filter(Boolean).forEach(file=>fetchLine(file).catch(()=>{}));
   }
+  function stopFlow() {
+    const f=flow; flow=null;
+    if (f) f.cancel();
+  }
   function stopRec() {
+    stopFlow();
     clearTimeout(timer); clearTimeout(timeout); clearTimeout(interimTimer);
     const r=session; session=null;
     if (r) {
@@ -92,6 +100,29 @@ function storySpeech({report, reply, voiceChanged}) {
   function hear(prime) {
     if (!enabled || busy || paused || document.hidden) return;
     stopRec();
+    if (forgiving && !prime && canAnswer) {
+      const q=question();
+      if (q) {
+        const id=ticket;
+        let mine=null;
+        report(warning ? 'Listening · Audio unavailable' : 'Listening · 請說','live');
+        mine=window.StoryVoice.ask({
+          ...q,
+          onRecognitionError(err,info) {
+            if (!info.vadActive && ['not-allowed','service-not-allowed','audio-capture'].includes(err)) {
+              setTimeout(()=>{ if (flow===mine) failMic('Mic unavailable · Tap a reply or enable Mic'); },0);
+            }
+          },
+          onResult(res) {
+            if (flow!==mine || ticket!==id) return;
+            flow=null;
+            if (res.passed) q.choose(res.choiceIndex);
+          }
+        });
+        flow=mine;
+        return;
+      }
+    }
     const id=ticket;
     let r, heard=false, started=false, interim='';
     const valid=()=>ticket===id && r===session && enabled && !busy && !paused;
