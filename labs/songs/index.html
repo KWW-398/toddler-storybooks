@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fill-in-the-Word Songs · 一起唱童謠</title>
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fff8e8">
+<link rel="stylesheet" href="songs.css">
+</head>
+<body data-song="twinkle">
+<div class="shell">
+  <header>
+    <a class="back" href="../../">← Bookshelf <span lang="zh-Hant">回書架</span></a>
+    <span class="badge">Labs · 實驗室</span>
+  </header>
+
+  <main>
+    <section id="chooser" aria-labelledby="pageTitle">
+      <div class="intro">
+        <div class="intro-art" aria-hidden="true">🎶</div>
+        <h1 id="pageTitle">Finish the song!</h1>
+        <p>Listen to the music and say the missing word.<br><span lang="zh-Hant">聽音樂，說出缺少的單字，歌曲就會繼續播放。</span></p>
+      </div>
+      <div id="choices" class="choices" role="group" aria-label="Choose a song"></div>
+
+      <fieldset class="settings">
+        <legend>For parents · <span lang="zh-Hant">家長選擇：在哪裡停下來</span></legend>
+        <div class="setting-options">
+          <label><input type="radio" name="mode" value="last" checked><span><strong>Just the last word</strong><small>Pause only before the last word of selected lines.<br><span lang="zh-Hant">只停在指定句子的最後一個單字前。</span></small></span></label>
+          <label><input type="radio" name="mode" value="more"><span><strong>More words</strong><small>Add extra words to practice in the song.<br><span lang="zh-Hant">增加其他單字，多練習幾個詞。</span></small></span></label>
+        </div>
+      </fieldset>
+      <div class="start-wrap"><button id="start" class="primary" type="button">▶ Start</button></div>
+      <p id="loadStatus" class="load-status" role="status"></p>
+    </section>
+
+    <section id="player" hidden aria-label="Song player">
+      <div class="player-top">
+        <button id="back" class="quiet" type="button">← Songs</button>
+        <h1 id="songTitle"></h1>
+        <button id="pause" class="quiet" type="button">Pause</button>
+      </div>
+      <div class="progress" aria-hidden="true"><div id="progressBar"></div></div>
+      <div id="stage" class="stage" data-state="playing">
+        <div class="decor d1" aria-hidden="true">✦</div>
+        <div class="decor d2" aria-hidden="true">♪</div>
+        <div class="decor d3" aria-hidden="true">✧</div>
+        <div class="decor d4" aria-hidden="true">♫</div>
+        <div id="scene" class="scene" aria-hidden="true"><span id="character">⭐</span></div>
+        <div id="lyrics" class="lyrics" aria-live="polite"></div>
+        <div id="nextLine" class="next-line"></div>
+        <div id="cue" class="cue">
+          <span id="mic" class="mic" aria-hidden="true">🎵</span>
+          <div>
+            <strong id="cueText">Listen…</strong>
+            <span id="cueZh" lang="zh-Hant">聽一聽</span>
+          </div>
+        </div>
+        <div id="confetti" class="confetti" aria-hidden="true"></div>
+      </div>
+      <div id="ending" class="ending" hidden>
+        <button id="again" class="primary" type="button">↻ Sing again</button>
+        <button id="endSongs" class="secondary" type="button">Another song</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Privacy: This page does not record or save audio. Your browser may send speech to Google or Apple for speech recognition. <span lang="zh-Hant">本頁不會錄音或儲存音訊；瀏覽器可能將語音傳送給 Google 或 Apple 進行辨識。</span> <a href="../../privacy/">Privacy</a></p>
+    <details>
+      <summary>Tips for parents · <span lang="zh-Hant">給家長的小提示</span></summary>
+      <p>Sit together and listen. When the music stops, encourage the child to say the missing word. If needed, the song models the word and tries again. After three tries, the song continues.</p>
+      <p lang="zh-Hant">建議大人陪著一起聽。音樂停下時，鼓勵小朋友說出缺少的單字；需要時會示範發音。第三次嘗試時，小朋友只要出聲就能過關。</p>
+      <p>Grown-up keys: <kbd>Space</kbd> = success · <kbd>→</kbd> = skip. Best with Chrome or Edge; allow microphone access when starting.</p>
+      <p>Traditional public-domain nursery songs, with a music-box melody and cheerful spoken lyrics.</p>
+    </details>
+  </footer>
+</div>
+<script src="../../shared/retry-flow.js"></script>
+<script src="song-data.js"></script>
+<script src="songs.js"></script>
+</body>
+</html>
