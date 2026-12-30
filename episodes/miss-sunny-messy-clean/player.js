@@ -339,7 +339,7 @@
       dbg('recognition error (' + recLang + '): ' + err);
       if (err === 'not-allowed' || err === 'service-not-allowed') {
         micBlocked = true; wantRec = false;
-        note('Microphone blocked. A grown-up can press Space when KO answers. · 麥克風被封鎖，大人可按空白鍵');
+        note('Microphone blocked. A grown-up can press Space when the child answers. · 麥克風被封鎖，大人可按空白鍵');
       } else if (err === 'language-not-supported' && recLang === 'zh-TW') {
         zhUnsupported = true;
       } else if (err !== 'no-speech' && err !== 'aborted') {
