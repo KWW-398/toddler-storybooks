@@ -1,0 +1,1228 @@
+/**
+ * RetryFlow — Toddler-friendly spoken-word retry ladder for browser apps.
+ *
+ * Features:
+ *  1. Single-target fuzzy + toddler-phonetic scoring (no open transcription), tuned for
+ *     toddler speech AND common Mandarin-L1 English patterns (final-consonant drop,
+ *     th->s/f/d, v->w, l/r swaps, epenthetic vowels like "bookuh").
+ *  2. On-device Voice Activity Detection (Web Audio AnalyserNode + adaptive noise floor).
+ *  3. Escalating retry ladder: normal threshold -> TTS syllable model + looser threshold ->
+ *     any real voice attempt passes by try N -> final model-and-continue on silence.
+ *  4. Parent settings panel (strictness, tries, VAD sensitivity, TTS voice/rate, debug view)
+ *     persisted in localStorage.
+ *  5. Privacy-first: VAD and scoring run locally in-browser; zero recordings are stored or uploaded.
+ *  6. Enrollment hook: clean interface for future per-child voice enrollment templates.
+ *
+ * Works in browser (window.RetryFlow) and Node (module.exports) for unit testing.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.RetryFlow = factory();
+  }
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var STORAGE_KEY = 'tsb_retry_flow_settings_v1';
+
+  var DEFAULT_SETTINGS = {
+    strictness: 'normal',       // 'strict' | 'normal' | 'loose'
+    maxTries: 3,                // 2..5 (by try N, any real voice attempt passes)
+    vadSensitivity: 'medium',   // 'low' | 'medium' | 'high'
+    vadMinMs: 250,              // minimum voiced duration (ms) for a real attempt
+    silenceTimeoutMs: 6500,     // wait before gentle prompt / next try
+    ttsVoiceURI: '',            // '' = auto en-US
+    ttsRate: 0.78,              // 0.55..1.10 (slow & clear for toddlers)
+    debug: false
+  };
+
+  var THRESHOLD_PROFILES = {
+    strict: { try1: 0.78, midFloor: 0.58 },
+    normal: { try1: 0.62, midFloor: 0.42 },
+    loose:  { try1: 0.45, midFloor: 0.28 }
+  };
+
+  var VAD_PROFILES = {
+    low:    { multiplier: 3.4, minRms: 0.032 },
+    medium: { multiplier: 2.4, minRms: 0.020 },
+    high:   { multiplier: 1.7, minRms: 0.012 }
+  };
+
+  // =========================================================================
+  // 1. Text normalization, toddler phonetics & single-target scoring
+  // =========================================================================
+
+  var VOWELS = new Set(['a', 'e', 'i', 'o', 'u']);
+
+  function isVowel(ch) {
+    return VOWELS.has(ch);
+  }
+
+  function normalizeText(str) {
+    if (typeof str !== 'string') return '';
+    return str
+      .toLowerCase()
+      .replace(/['’‘`]/g, '')
+      .replace(/[-–—_]/g, '') // "ba-na" -> "bana"
+      .replace(/[^a-z0-9\u3400-\u9fff\s]+/g, ' ')
+      .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function normalizeCjk(str) {
+    return normalizeText(str).replace(/[呀啊喔哦啦吧呢嘛]+$/g, '').trim();
+  }
+
+  function collapseRepeats(str) {
+    return str.replace(/(.)\1+/g, '$1');
+  }
+
+  /**
+   * Generate toddler-tuned phonetic keys for an English word.
+   * Returns { primary, variants } where variants include th->f, cluster-reduced,
+   * and final-consonant-dropped forms.
+   */
+  function toddlerPhonetic(rawWord) {
+    var w = normalizeText(rawWord).replace(/[^a-z]/g, '');
+    if (!w) return { primary: '', variants: [], droppedFinal: '' };
+
+    function transform(s, thSub) {
+      var t = s;
+      // Silent / digraph leaders
+      t = t.replace(/^kn/, 'n').replace(/^wr/, 'w').replace(/^wh/, 'w');
+      t = t.replace(/qu/g, 'kw');
+      t = t.replace(/ph/g, 'f');
+      t = t.replace(/gh/g, '');
+      t = t.replace(/ck/g, 'k');
+      t = t.replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k');
+      t = t.replace(/x/g, 'ks');
+      // Mandarin-L1 / toddler: v -> w ("wery" for "very")
+      t = t.replace(/v/g, 'w');
+      t = t.replace(/th/g, thSub);
+      t = t.replace(/sh|ch/g, 's');
+      t = t.replace(/z/g, 's');
+      // Toddler gliding: r and l -> w
+      t = t.replace(/[rl]/g, 'w');
+      // Vowel smoothing
+      t = t.replace(/ee|ea|ie|ei/g, 'i');
+      t = t.replace(/oo|ew/g, 'u');
+      t = t.replace(/ah/g, 'a');
+      t = t.replace(/au/g, 'o');
+      t = t.replace(/y$/g, 'i');
+      t = collapseRepeats(t);
+      // Silent trailing e (except short words like "me", "be", "we")
+      if (t.length > 2 && t.endsWith('e')) {
+        t = t.slice(0, -1);
+      }
+      return t;
+    }
+
+    var primary = transform(w, 'd');
+    var set = new Set([primary]);
+
+    if (w.indexOf('th') !== -1) {
+      set.add(transform(w, 'f'));
+      set.add(transform(w, 's')); // Mandarin-L1: "sank you", "sree"
+    }
+
+    // Consonant cluster reduction (e.g. "clean" -> "keen", "stop" -> "top", "tree" -> "tee")
+    var clusterReduced = primary
+      .replace(/^s([ptkmnw])/, '$1')
+      .replace(/^([bdfgkpt])w/, '$1');
+    if (clusterReduced && clusterReduced !== primary) {
+      set.add(clusterReduced);
+    }
+
+    // Final consonant / glide deletion (e.g. "car" -> "ka", "ball" -> "ba", "clean" -> "kwi")
+    var droppedFinal = primary;
+    if (primary.length >= 3 && !isVowel(primary[primary.length - 1])) {
+      droppedFinal = primary.slice(0, -1);
+    } else if (primary.length >= 3 && primary.endsWith('w')) {
+      droppedFinal = primary.slice(0, -1);
+    }
+
+    return {
+      primary: primary,
+      variants: Array.from(set),
+      droppedFinal: droppedFinal
+    };
+  }
+
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    var al = a.length, bl = b.length;
+    if (al === 0) return bl;
+    if (bl === 0) return al;
+    var prev = new Array(bl + 1);
+    var curr = new Array(bl + 1);
+    for (var j = 0; j <= bl; j++) prev[j] = j;
+    for (var i = 1; i <= al; i++) {
+      curr[0] = i;
+      var ca = a.charCodeAt(i - 1);
+      for (var j2 = 1; j2 <= bl; j2++) {
+        var cost = ca === b.charCodeAt(j2 - 1) ? 0 : 1;
+        curr[j2] = Math.min(
+          prev[j2] + 1,
+          curr[j2 - 1] + 1,
+          prev[j2 - 1] + cost
+        );
+      }
+      var tmp = prev; prev = curr; curr = tmp;
+    }
+    return prev[bl];
+  }
+
+  function normalizedEditDistance(a, b) {
+    if (!a && !b) return 1;
+    if (!a || !b) return 0;
+    var maxLen = Math.max(a.length, b.length);
+    return Math.max(0, 1 - levenshtein(a, b) / maxLen);
+  }
+
+  /**
+   * Score a single candidate token/phrase against a single English target word.
+   */
+  // Mandarin-L1 epenthesis: a vowel added after a final consonant ("bookuh", "cleanuh", "cata").
+  function stripEpenthesis(word) {
+    var m = /^(.*[bcdfgjklmnpqrstvwxz])(?:uh|ah|eh|er|a|e|u|o)$/.exec(word);
+    return m && m[1].length >= 2 ? m[1] : word;
+  }
+
+  /**
+   * Score a single candidate token/phrase against a single English target word.
+   * Tries the candidate as heard and with an epenthetic trailing vowel removed.
+   */
+  function scoreSingleWord(candidateRaw, targetRaw) {
+    var c = normalizeText(candidateRaw).replace(/[^a-z]/g, '');
+    var base = scoreCore(c, targetRaw);
+    var stripped = stripEpenthesis(c);
+    if (stripped !== c && base.score < 1) {
+      var alt = scoreCore(stripped, targetRaw);
+      var adj = Math.round(alt.score * 0.97 * 1000) / 1000;
+      if (adj > base.score) {
+        alt.score = adj;
+        alt.breakdown.matchType = 'epenthesis:' + alt.breakdown.matchType;
+        return alt;
+      }
+    }
+    return base;
+  }
+
+  function scoreCore(candidateRaw, targetRaw) {
+    var cand = normalizeText(candidateRaw).replace(/[^a-z]/g, '');
+    var targ = normalizeText(targetRaw).replace(/[^a-z]/g, '');
+    if (!cand || !targ) {
+      return { score: 0, breakdown: { raw: 0, phonetic: 0, fragment: 0, matchType: 'none' } };
+    }
+
+    // 1. Exact match
+    if (cand === targ) {
+      return { score: 1.0, breakdown: { raw: 1, phonetic: 1, fragment: 1, matchType: 'exact' } };
+    }
+
+    // 2. Raw normalized edit distance
+    var rawSim = normalizedEditDistance(cand, targ);
+
+    // 3. Toddler phonetic similarity
+    var cPh = toddlerPhonetic(cand);
+    var tPh = toddlerPhonetic(targ);
+    var phoneticSim = 0;
+
+    for (var i = 0; i < cPh.variants.length; i++) {
+      for (var j = 0; j < tPh.variants.length; j++) {
+        var cv = cPh.variants[i];
+        var tv = tPh.variants[j];
+        if (!cv || !tv) continue;
+        if (cv === tv) {
+          phoneticSim = Math.max(phoneticSim, 0.95);
+        } else {
+          var sim = normalizedEditDistance(cv, tv);
+          // Guard against false positives on short words with mismatched initial consonants
+          // (e.g. "car" -> "kaw" vs "ball" -> "baw").
+          var maxL = Math.max(cv.length, tv.length);
+          if (maxL <= 4 && cv[0] !== tv[0] && !isVowel(cv[0]) && !isVowel(tv[0])) {
+            sim *= 0.62;
+          }
+          phoneticSim = Math.max(phoneticSim, sim * 0.92);
+        }
+      }
+    }
+
+    // Final-consonant-dropped comparison (e.g. "cah" -> "ka" vs "car" -> "ka", "ba" vs "ball")
+    if (cPh.primary && tPh.droppedFinal && cPh.primary.length >= 2) {
+      if (cPh.primary === tPh.droppedFinal) {
+        phoneticSim = Math.max(phoneticSim, 0.88);
+      } else if (cPh.droppedFinal && cPh.droppedFinal === tPh.droppedFinal && cPh.primary[0] === tPh.primary[0]) {
+        phoneticSim = Math.max(phoneticSim, 0.82);
+      }
+    }
+
+    // 4. Prefix / suffix / syllable fragment matching (e.g. "ba-na", "nana", "ba" for "banana")
+    var fragmentSim = 0;
+    if (cand.length >= 2 && cand.length < targ.length) {
+      var ratio = cand.length / targ.length;
+      if (targ.startsWith(cand)) {
+        // Strong prefix match: 2/6 ("ba") -> ~0.58, 4/6 ("bana") -> ~0.84, 4/5 ("mess") -> ~0.88
+        fragmentSim = Math.max(fragmentSim, Math.min(0.92, 0.42 + ratio * 0.62));
+      } else if (targ.endsWith(cand) && cand.length >= 3) {
+        // Suffix syllable match: "nana" (4/6 of "banana") -> ~0.80
+        fragmentSim = Math.max(fragmentSim, Math.min(0.88, 0.38 + ratio * 0.62));
+      }
+    } else if (targ.length >= 3 && cand.startsWith(targ) && cand.length <= targ.length + 2) {
+      // Plural or trailing vowel (e.g. "cars", "bally")
+      fragmentSim = Math.max(fragmentSim, 0.86);
+    }
+
+    // Also check phonetic prefix/suffix
+    if (cPh.primary.length >= 2 && cPh.primary.length < tPh.primary.length) {
+      var pRatio = cPh.primary.length / tPh.primary.length;
+      if (tPh.primary.startsWith(cPh.primary)) {
+        fragmentSim = Math.max(fragmentSim, Math.min(0.88, 0.40 + pRatio * 0.60));
+      } else if (tPh.primary.endsWith(cPh.primary) && cPh.primary.length >= 3) {
+        fragmentSim = Math.max(fragmentSim, Math.min(0.85, 0.36 + pRatio * 0.60));
+      }
+    }
+
+    var best = Math.max(rawSim, phoneticSim, fragmentSim);
+    var matchType = best === phoneticSim ? 'phonetic' : (best === fragmentSim ? 'fragment' : 'edit');
+
+    return {
+      score: Math.round(best * 1000) / 1000,
+      breakdown: {
+        raw: Math.round(rawSim * 1000) / 1000,
+        phonetic: Math.round(phoneticSim * 1000) / 1000,
+        fragment: Math.round(fragmentSim * 1000) / 1000,
+        matchType: matchType
+      }
+    };
+  }
+
+  function scoreSynonym(candidateRaw, synonymRaw) {
+    var cand = normalizeCjk(candidateRaw);
+    var syn = normalizeCjk(synonymRaw);
+    if (!cand || !syn) return 0;
+
+    var hasCjk = /[\u3400-\u9fff]/.test(syn);
+    if (hasCjk) {
+      if (cand === syn || cand.indexOf(syn) !== -1) return 1.0;
+      if (syn.length >= 2 && cand.length >= 1 && syn.indexOf(cand) !== -1) {
+        return Math.min(0.85, 0.45 + (cand.length / syn.length) * 0.5);
+      }
+      return 0;
+    }
+
+    // English synonym: score via single-word matcher
+    if (cand === syn) return 1.0;
+    return scoreSingleWord(cand, syn).score * 0.96;
+  }
+
+  /**
+   * Score an array of SpeechRecognition alternatives against ONE target word
+   * (plus optional synonyms, e.g. Chinese translations or baby-talk aliases).
+   *
+   * @param {Array<string|{transcript:string, confidence?:number}>} alternatives
+   * @param {string} target
+   * @param {string[]} [synonyms]
+   * @returns {{ score: number, bestTranscript: string, matchedVia: string, details: Array }}
+   */
+  function scoreAttempt(alternatives, target, synonyms) {
+    var alts = Array.isArray(alternatives) ? alternatives : (alternatives ? [alternatives] : []);
+    var syns = Array.isArray(synonyms) ? synonyms : [];
+    var bestScore = 0;
+    var bestTranscript = '';
+    var matchedVia = 'none';
+    var details = [];
+
+    for (var i = 0; i < alts.length; i++) {
+      var item = alts[i];
+      var transcript = typeof item === 'string' ? item : (item && item.transcript ? String(item.transcript) : '');
+      var cleaned = normalizeText(transcript);
+      if (!cleaned) continue;
+
+      // Candidate chunks: full utterance + collapsed no-space form + individual tokens
+      var tokens = cleaned.split(' ').filter(Boolean);
+      var candidates = [cleaned];
+      if (tokens.length > 1) {
+        candidates.push(tokens.join('')); // handles "ba na" -> "bana"
+        for (var t = 0; t < tokens.length; t++) {
+          candidates.push(tokens[t]);
+        }
+      }
+
+      var altBest = 0;
+      var altVia = 'none';
+      var altBreakdown = null;
+
+      for (var c = 0; c < candidates.length; c++) {
+        var res = scoreSingleWord(candidates[c], target);
+        if (res.score > altBest) {
+          altBest = res.score;
+          altVia = res.breakdown.matchType;
+          altBreakdown = res.breakdown;
+        }
+      }
+
+      for (var s = 0; s < syns.length; s++) {
+        var sScore = scoreSynonym(transcript, syns[s]);
+        if (sScore > altBest) {
+          altBest = sScore;
+          altVia = 'synonym:' + syns[s];
+        }
+      }
+
+      altBest = Math.round(altBest * 1000) / 1000;
+      details.push({
+        transcript: transcript,
+        score: altBest,
+        via: altVia,
+        breakdown: altBreakdown
+      });
+
+      if (altBest > bestScore) {
+        bestScore = altBest;
+        bestTranscript = transcript;
+        matchedVia = altVia;
+      }
+    }
+
+    // Keep what was heard even when nothing scored, so a recognized miss still counts as an attempt.
+    if (!bestTranscript && details.length) bestTranscript = details[0].transcript;
+
+    return {
+      score: bestScore,
+      bestTranscript: bestTranscript,
+      matchedVia: matchedVia,
+      details: details
+    };
+  }
+
+  /**
+   * Compute the score threshold for a given 1-based try number.
+   * Try 1 uses the profile's normal threshold; intermediate tries step down;
+   * the final try (tryNumber >= maxTries) returns 0 so ANY real voice attempt passes.
+   */
+  function getThresholdForTry(tryNumber, settings) {
+    var cfg = Object.assign({}, DEFAULT_SETTINGS, settings || {});
+    var maxTries = Math.max(1, Math.min(5, Number(cfg.maxTries) || 3));
+    if (tryNumber >= maxTries) return 0; // Final try: any real voice attempt passes
+    var profile = THRESHOLD_PROFILES[cfg.strictness] || THRESHOLD_PROFILES.normal;
+    if (tryNumber <= 1) return profile.try1;
+    // Linear step down from try1 to midFloor across intermediate tries
+    var intermediateCount = Math.max(1, maxTries - 2);
+    var stepIndex = tryNumber - 1;
+    var t = stepIndex / intermediateCount;
+    var val = profile.try1 - (profile.try1 - profile.midFloor) * t;
+    return Math.round(val * 100) / 100;
+  }
+
+  // =========================================================================
+  // 2. Future Per-Child Voice Enrollment Hook (not implemented in prototype)
+  // =========================================================================
+
+  /**
+   * Documented extension point for future per-child voice enrollment.
+   *
+   * Future usage:
+   *   RetryFlow.setEnrollmentProvider({
+   *     // Returns true if parent has recorded reference templates for this child + word.
+   *     hasTemplates(childId, targetWord) { return false; },
+   *     // Scores live acoustic features (e.g. MFCC / DTW) against saved reference templates.
+   *     // Must return Promise<{ score: number (0..1), templateCount: number } | null>.
+   *     async scoreAudioFeatures(childId, targetWord, audioStats) { return null; }
+   *   });
+   */
+  var enrollmentProvider = null;
+
+  function setEnrollmentProvider(provider) {
+    if (provider !== null && (typeof provider !== 'object' || typeof provider.scoreAudioFeatures !== 'function')) {
+      throw new Error('Enrollment provider must implement scoreAudioFeatures(childId, targetWord, audioStats)');
+    }
+    enrollmentProvider = provider;
+  }
+
+  function getEnrollmentProvider() {
+    return enrollmentProvider;
+  }
+
+  // =========================================================================
+  // 3. Settings persistence (localStorage)
+  // =========================================================================
+
+  function loadSettings() {
+    var out = Object.assign({}, DEFAULT_SETTINGS);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        var raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            Object.assign(out, parsed);
+          }
+        }
+      }
+    } catch (_) {}
+    out.maxTries = Math.max(1, Math.min(5, Number(out.maxTries) || 3));
+    out.vadMinMs = Math.max(100, Math.min(1000, Number(out.vadMinMs) || 250));
+    out.ttsRate = Math.max(0.55, Math.min(1.1, Number(out.ttsRate) || 0.78));
+    if (!THRESHOLD_PROFILES[out.strictness]) out.strictness = 'normal';
+    if (!VAD_PROFILES[out.vadSensitivity]) out.vadSensitivity = 'medium';
+    return out;
+  }
+
+  function saveSettings(partial) {
+    var merged = Object.assign(loadSettings(), partial || {});
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      }
+    } catch (_) {}
+    return merged;
+  }
+
+  // =========================================================================
+  // 4. On-device Voice Activity Detector (Web Audio AnalyserNode)
+  //    Privacy: computes scalar RMS in memory only; never stores or uploads audio.
+  // =========================================================================
+
+  function createVadMonitor(options) {
+    var opts = options || {};
+    var stream = null;
+    var ctx = null;
+    var source = null;
+    var analyser = null;
+    var buf = null;
+    var timer = null;
+    var active = false;
+    var muted = false;
+    var mutedUntil = 0;
+
+    var noiseFloor = 0.008;
+    var speaking = false;
+    var voicedMs = 0;
+    var silenceMs = 0;
+    var peakRms = 0;
+    var lastTick = 0;
+
+    var TICK_MS = 40;
+    var END_SILENCE_MS = 450;
+    var MAX_UTTERANCE_MS = 2600;
+
+    function getVadConfig() {
+      var s = opts.getSettings ? opts.getSettings() : loadSettings();
+      var prof = VAD_PROFILES[s.vadSensitivity] || VAD_PROFILES.medium;
+      return {
+        multiplier: prof.multiplier,
+        minRms: prof.minRms,
+        minSpeechMs: s.vadMinMs || 250
+      };
+    }
+
+    async function start() {
+      if (active) return true;
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return false;
+      }
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        ctx = new AudioCtx();
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(function () {});
+        }
+        source = ctx.createMediaStreamSource(stream);
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.25;
+        source.connect(analyser);
+        buf = new Float32Array(analyser.fftSize);
+        active = true;
+        noiseFloor = 0.008;
+        resetUtterance();
+        lastTick = Date.now();
+        timer = setInterval(tick, TICK_MS);
+        return true;
+      } catch (err) {
+        stop();
+        if (opts.onError) opts.onError(err);
+        return false;
+      }
+    }
+
+    function resetUtterance() {
+      speaking = false;
+      voicedMs = 0;
+      silenceMs = 0;
+      peakRms = 0;
+    }
+
+    function setMuted(isMuted, tailGuardMs) {
+      muted = !!isMuted;
+      if (!muted && tailGuardMs) {
+        mutedUntil = Date.now() + tailGuardMs;
+      }
+      resetUtterance();
+    }
+
+    function tick() {
+      if (!active || !analyser || !buf) return;
+      var now = Date.now();
+      var dt = Math.min(120, Math.max(10, now - lastTick));
+      lastTick = now;
+
+      analyser.getFloatTimeDomainData(buf);
+      var sum = 0;
+      for (var i = 0; i < buf.length; i++) {
+        sum += buf[i] * buf[i];
+      }
+      var rms = Math.sqrt(sum / buf.length);
+
+      var ttsSpeaking = typeof window !== 'undefined' && window.speechSynthesis && window.speechSynthesis.speaking;
+      var isGated = muted || ttsSpeaking || now < mutedUntil;
+
+      var cfg = getVadConfig();
+      var threshold = Math.max(cfg.minRms, noiseFloor * cfg.multiplier);
+
+      if (isGated) {
+        resetUtterance();
+        if (opts.onLevel) opts.onLevel({ rms: rms, noiseFloor: noiseFloor, threshold: threshold, speaking: false, gated: true });
+        return;
+      }
+
+      var above = rms >= threshold;
+      if (above) {
+        if (!speaking) {
+          speaking = true;
+          voicedMs = 0;
+          peakRms = rms;
+        }
+        voicedMs += dt;
+        silenceMs = 0;
+        if (rms > peakRms) peakRms = rms;
+      } else {
+        // Adapt ambient noise floor slowly when quiet
+        noiseFloor = Math.max(0.004, Math.min(0.08, noiseFloor * 0.96 + rms * 0.04));
+        if (speaking) {
+          silenceMs += dt;
+          if (silenceMs >= END_SILENCE_MS) {
+            var dur = voicedMs;
+            var peak = peakRms;
+            resetUtterance();
+            if (dur >= cfg.minSpeechMs && opts.onAttempt) {
+              opts.onAttempt({ durationMs: dur, peakRms: peak, noiseFloor: noiseFloor, synthetic: false });
+            }
+          }
+        }
+      }
+
+      if (speaking && voicedMs >= MAX_UTTERANCE_MS) {
+        var maxDur = voicedMs;
+        var maxPeak = peakRms;
+        resetUtterance();
+        if (opts.onAttempt) {
+          opts.onAttempt({ durationMs: maxDur, peakRms: maxPeak, noiseFloor: noiseFloor, synthetic: false });
+        }
+      }
+
+      if (opts.onLevel) {
+        opts.onLevel({ rms: rms, noiseFloor: noiseFloor, threshold: threshold, speaking: speaking, gated: false });
+      }
+    }
+
+    function stop() {
+      active = false;
+      if (timer) { clearInterval(timer); timer = null; }
+      try { if (source) source.disconnect(); } catch (_) {}
+      try { if (ctx) ctx.close(); } catch (_) {}
+      try {
+        if (stream) {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+        }
+      } catch (_) {}
+      stream = null; ctx = null; source = null; analyser = null; buf = null;
+      resetUtterance();
+    }
+
+    return {
+      start: start,
+      stop: stop,
+      setMuted: setMuted,
+      isActive: function () { return active; }
+    };
+  }
+
+  // =========================================================================
+  // 5. Speech Synthesis helper (clear, slow, toddler-friendly modeling)
+  // =========================================================================
+
+  function pickVoice(voiceURI) {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return null;
+    var voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    if (voiceURI) {
+      var exact = voices.find(function (v) { return v.voiceURI === voiceURI; });
+      if (exact) return exact;
+    }
+    return (
+      voices.find(function (v) { return /^en-US/i.test(v.lang) && /Samantha|Google US English|Aria|Jenny/i.test(v.name); }) ||
+      voices.find(function (v) { return /^en-US/i.test(v.lang); }) ||
+      voices.find(function (v) { return /^en/i.test(v.lang); }) ||
+      voices[0]
+    );
+  }
+
+  function speakText(text, settings, options) {
+    var cfg = Object.assign({}, DEFAULT_SETTINGS, settings || {});
+    var opts = options || {};
+    return new Promise(function (resolve) {
+      if (typeof window === 'undefined' || !window.speechSynthesis || !text) {
+        resolve();
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+
+      var done = false;
+      var fallbackTimer = null;
+      function finish() {
+        if (done) return;
+        done = true;
+        clearTimeout(fallbackTimer);
+        resolve();
+      }
+
+      try {
+        var u = new SpeechSynthesisUtterance(text);
+        u.lang = opts.lang || 'en-US';
+        u.rate = typeof opts.rate === 'number' ? opts.rate : cfg.ttsRate;
+        u.pitch = typeof opts.pitch === 'number' ? opts.pitch : 1.08; // slightly warm/friendly
+        var v = pickVoice(cfg.ttsVoiceURI);
+        if (v) u.voice = v;
+        u.onend = finish;
+        u.onerror = finish;
+        // Safety timeout in case a browser (e.g. iOS Safari or headless Chrome) drops onend
+        var estMs = Math.max(1200, Math.min(8000, text.length * 95 / Math.max(0.5, u.rate) + 1200));
+        fallbackTimer = setTimeout(finish, opts.timeoutMs || estMs);
+        window.speechSynthesis.speak(u);
+      } catch (_) {
+        finish();
+      }
+    });
+  }
+
+  // =========================================================================
+  // 6. Core RetryFlow.ask() controller
+  // =========================================================================
+
+  var activeSession = null;
+
+  /**
+   * Run the toddler retry ladder for ONE target word.
+   *
+   * @param {Object} params
+   * @param {string} params.target               Required target word (e.g. "banana")
+   * @param {string[]} [params.synonyms]         Optional aliases & Chinese answers (e.g. ["香蕉"])
+   * @param {string} [params.modelText]          Syllable-stressed model text (e.g. "Ba-NA-na! Banana!")
+   * @param {string} [params.promptText]         Initial prompt (e.g. "Can you say banana?")
+   * @param {string} [params.childId]            Optional child id for future enrollment hook
+   * @param {Object} [params.settings]           Optional settings override (otherwise reads saved settings)
+   * @param {boolean} [params.useMic=true]       Set false in automated/headless test mode
+   * @param {boolean} [params.useTts=true]       Set false to skip speechSynthesis in fast tests
+   * @param {Function} [params.onState]          Callback({ phase, tryNumber, maxTries, threshold, message, ... })
+   * @param {Function} [params.onDebug]          Callback({ type, ... })
+   * @param {Function} [params.onVadLevel]       Callback({ rms, noiseFloor, threshold, speaking, gated })
+   * @param {Function} [params.onResult]         Callback(finalResult)
+   * @returns {Object} controller with { promise, cancel, skip, simulateRecognition, simulateVad }
+   */
+  function ask(params) {
+    if (!params || !params.target) {
+      throw new Error('RetryFlow.ask requires a target word');
+    }
+
+    // Cancel any previous running session cleanly
+    if (activeSession && typeof activeSession.cancel === 'function') {
+      activeSession.cancel();
+    }
+
+    var target = String(params.target).trim();
+    var synonyms = Array.isArray(params.synonyms) ? params.synonyms : [];
+    var modelText = params.modelText || (target.charAt(0).toUpperCase() + target.slice(1) + '!');
+    var promptText = params.promptText || ('Can you say ' + target + '?');
+    var useMic = params.useMic !== false;
+    var useTts = params.useTts !== false;
+
+    function currentSettings() {
+      return Object.assign(loadSettings(), params.settings || {});
+    }
+
+    var cancelled = false;
+    var settled = false;
+    var tryNumber = 1;
+    var listening = false;
+    var speakingAppAudio = false;
+    var silenceTimer = null;
+    var vadGraceTimer = null;
+    var bestOverall = { score: 0, transcript: '', via: 'none' };
+    var currentTryBest = { score: 0, transcript: '', via: 'none' };
+    var vadTriggeredAny = false;
+    var rec = null;
+    var vad = null;
+    var resolvePromise = null;
+
+    var SR = (typeof window !== 'undefined')
+      ? (window.SpeechRecognition || window.webkitSpeechRecognition || null)
+      : null;
+
+    function emitState(phase, extra) {
+      if (cancelled) return;
+      var s = currentSettings();
+      var payload = Object.assign({
+        phase: phase,
+        target: target,
+        tryNumber: tryNumber,
+        maxTries: s.maxTries,
+        threshold: getThresholdForTry(tryNumber, s)
+      }, extra || {});
+      if (typeof params.onState === 'function') params.onState(payload);
+    }
+
+    function emitDebug(entry) {
+      if (typeof params.onDebug === 'function') {
+        params.onDebug(Object.assign({ at: Date.now() }, entry));
+      }
+    }
+
+    function clearTimers() {
+      clearTimeout(silenceTimer); silenceTimer = null;
+      clearTimeout(vadGraceTimer); vadGraceTimer = null;
+    }
+
+    function stopRecognition() {
+      var r = rec;
+      rec = null;
+      if (r) {
+        r.onstart = r.onend = r.onresult = r.onerror = r.onnomatch = null;
+        try { r.abort(); } catch (_) { try { r.stop(); } catch (_2) {} }
+      }
+    }
+
+    function cleanup() {
+      clearTimers();
+      listening = false;
+      stopRecognition();
+      if (vad) { vad.stop(); vad = null; }
+      if (useTts && typeof window !== 'undefined' && window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+      if (activeSession === controller) activeSession = null;
+    }
+
+    function finish(result) {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (typeof params.onResult === 'function') params.onResult(result);
+      if (resolvePromise) resolvePromise(result);
+    }
+
+    async function speak(text, opts) {
+      if (!useTts || cancelled) return;
+      speakingAppAudio = true;
+      listening = false;
+      stopRecognition();
+      if (vad) vad.setMuted(true);
+      await speakText(text, currentSettings(), opts);
+      speakingAppAudio = false;
+      if (vad) vad.setMuted(false, 350);
+    }
+
+    function startRecognitionForTurn() {
+      stopRecognition();
+      if (!useMic || !SR || cancelled || !listening) return;
+      try {
+        rec = new SR();
+        rec.lang = 'en-US';
+        rec.continuous = false;
+        rec.interimResults = true;
+        rec.maxAlternatives = 5;
+        rec.onresult = function (ev) {
+          if (!listening || speakingAppAudio || cancelled) return;
+          var results = ev.results;
+          var from = typeof ev.resultIndex === 'number' ? ev.resultIndex : 0;
+          for (var i = from; i < results.length; i++) {
+            var r = results[i];
+            var alts = [];
+            for (var j = 0; j < r.length; j++) {
+              if (r[j] && r[j].transcript) {
+                alts.push({ transcript: r[j].transcript, confidence: r[j].confidence });
+              }
+            }
+            if (alts.length) {
+              handleRecognitionAlts(alts, !!r.isFinal);
+            }
+          }
+        };
+        rec.onerror = function (ev) {
+          emitDebug({ type: 'asr-error', error: ev && ev.error });
+        };
+        rec.onend = function () {
+          // If we're still listening on this try, gently restart ASR
+          if (listening && !speakingAppAudio && !cancelled && !settled) {
+            setTimeout(function () {
+              if (listening && !speakingAppAudio && !cancelled && !settled) {
+                startRecognitionForTurn();
+              }
+            }, 180);
+          }
+        };
+        rec.start();
+      } catch (err) {
+        emitDebug({ type: 'asr-start-failed', error: String(err) });
+      }
+    }
+
+    async function handleMatch(score, transcript, via, reason) {
+      if (settled || cancelled) return;
+      clearTimers();
+      listening = false;
+      stopRecognition();
+
+      var praise = reason === 'voice-attempt-pass'
+        ? ('Great trying! ' + target.charAt(0).toUpperCase() + target.slice(1) + '! You did it!')
+        : ('Yes! ' + target.charAt(0).toUpperCase() + target.slice(1) + '! Great job!');
+
+      emitState('success', {
+        reason: reason,
+        score: score,
+        transcript: transcript,
+        via: via,
+        message: praise
+      });
+      emitDebug({ type: 'pass', tryNumber: tryNumber, reason: reason, score: score, transcript: transcript, via: via });
+
+      await speak(praise, { rate: Math.min(1.0, currentSettings().ttsRate + 0.08) });
+
+      finish({
+        passed: true,
+        reason: reason,
+        tries: tryNumber,
+        bestScore: Math.max(bestOverall.score, score),
+        bestTranscript: transcript || bestOverall.transcript,
+        matchedVia: via || bestOverall.via,
+        target: target,
+        vadTriggered: vadTriggeredAny
+      });
+    }
+
+    async function handleMissAndEscalate(wasVoiceAttempt) {
+      if (settled || cancelled) return;
+      clearTimers();
+      listening = false;
+      stopRecognition();
+
+      var s = currentSettings();
+
+      // If this was the final try:
+      if (tryNumber >= s.maxTries) {
+        if (wasVoiceAttempt) {
+          // Final try + real voice attempt ALWAYS passes!
+          await handleMatch(currentTryBest.score, currentTryBest.transcript, currentTryBest.via || 'vad', 'voice-attempt-pass');
+          return;
+        }
+        // Final try + silence: warm final model-and-continue so the child NEVER gets stuck
+        var finalMsg = "It's " + target + '! ' + modelText + " Nice listening, let's keep going!";
+        emitState('final-model', {
+          reason: 'final-model',
+          message: finalMsg
+        });
+        emitDebug({ type: 'final-model', tryNumber: tryNumber });
+        await speak(finalMsg);
+        finish({
+          passed: true,
+          reason: 'final-model',
+          tries: tryNumber,
+          bestScore: bestOverall.score,
+          bestTranscript: bestOverall.transcript,
+          matchedVia: bestOverall.via,
+          target: target,
+          vadTriggered: vadTriggeredAny
+        });
+        return;
+      }
+
+      // Miss on Try 1 .. N-1: warm praise + slow syllable model + invite next try
+      var feedback = wasVoiceAttempt
+        ? ('Great trying! Listen: ' + modelText + " Let's try again!")
+        : ("I'm listening! " + modelText + ' Can you say ' + target + '?');
+
+      emitState('modeling', {
+        wasVoiceAttempt: wasVoiceAttempt,
+        score: currentTryBest.score,
+        transcript: currentTryBest.transcript,
+        message: feedback
+      });
+      emitDebug({
+        type: 'retry',
+        fromTry: tryNumber,
+        toTry: tryNumber + 1,
+        wasVoiceAttempt: wasVoiceAttempt,
+        score: currentTryBest.score
+      });
+
+      await speak(feedback);
+      if (cancelled || settled) return;
+
+      tryNumber += 1;
+      beginListeningTurn();
+    }
+
+    function handleRecognitionAlts(alts, isFinal) {
+      if (!listening || speakingAppAudio || cancelled || settled) return;
+      var s = currentSettings();
+      var threshold = getThresholdForTry(tryNumber, s);
+      var scored = scoreAttempt(alts, target, synonyms);
+
+      emitDebug({
+        type: 'asr-result',
+        tryNumber: tryNumber,
+        threshold: threshold,
+        isFinal: isFinal,
+        score: scored.score,
+        bestTranscript: scored.bestTranscript,
+        matchedVia: scored.matchedVia,
+        details: scored.details
+      });
+
+      if (scored.score > currentTryBest.score) {
+        currentTryBest = { score: scored.score, transcript: scored.bestTranscript, via: scored.matchedVia };
+      }
+      if (scored.score > bestOverall.score) {
+        bestOverall = { score: scored.score, transcript: scored.bestTranscript, via: scored.matchedVia };
+      }
+
+      // Pass immediately if score meets threshold (even on interim results for snappy toddler response!)
+      if (scored.score >= threshold && threshold > 0) {
+        handleMatch(scored.score, scored.bestTranscript, scored.matchedVia, 'match');
+        return;
+      }
+
+      // On the final try (threshold === 0), any recognized speech counts as a real attempt and passes!
+      if (threshold === 0 && scored.bestTranscript) {
+        handleMatch(scored.score, scored.bestTranscript, scored.matchedVia || 'final-try', 'voice-attempt-pass');
+        return;
+      }
+
+      // If final result missed threshold, escalate after a tiny grace window (so we don't cut off)
+      if (isFinal && scored.bestTranscript) {
+        clearTimeout(vadGraceTimer);
+        vadGraceTimer = setTimeout(function () {
+          if (listening && !settled && !cancelled) {
+            handleMissAndEscalate(true);
+          }
+        }, 350);
+      }
+    }
+
+    async function handleVadAttempt(info) {
+      if (!listening || speakingAppAudio || cancelled || settled) return;
+      vadTriggeredAny = true;
+      var s = currentSettings();
+      var threshold = getThresholdForTry(tryNumber, s);
+
+      emitDebug({
+        type: 'vad-attempt',
+        tryNumber: tryNumber,
+        threshold: threshold,
+        durationMs: info.durationMs,
+        peakRms: info.peakRms,
+        synthetic: !!info.synthetic
+      });
+
+      // Future enrollment hook: if a provider is registered, blend its acoustic score
+      if (enrollmentProvider && params.childId && typeof enrollmentProvider.hasTemplates === 'function') {
+        try {
+          if (enrollmentProvider.hasTemplates(params.childId, target)) {
+            var enrollRes = await enrollmentProvider.scoreAudioFeatures(params.childId, target, info);
+            if (enrollRes && typeof enrollRes.score === 'number' && enrollRes.score >= threshold && threshold > 0) {
+              handleMatch(enrollRes.score, '[voice-template]', 'enrollment', 'match');
+              return;
+            }
+          }
+        } catch (err) {
+          emitDebug({ type: 'enrollment-error', error: String(err) });
+        }
+      }
+
+      // On final try (threshold === 0), any real voice attempt passes immediately!
+      if (threshold === 0) {
+        handleMatch(currentTryBest.score, currentTryBest.transcript || '(voice attempt)', 'vad', 'voice-attempt-pass');
+        return;
+      }
+
+      // Otherwise give SpeechRecognition a short grace window (~900 ms) to deliver its result
+      // before escalating this voice attempt as a miss.
+      clearTimeout(vadGraceTimer);
+      vadGraceTimer = setTimeout(function () {
+        if (listening && !settled && !cancelled) {
+          handleMissAndEscalate(true);
+        }
+      }, info.graceMs != null ? info.graceMs : 900);
+    }
+
+    function beginListeningTurn() {
+      if (cancelled || settled) return;
+      clearTimers();
+      currentTryBest = { score: 0, transcript: '', via: 'none' };
+      listening = true;
+
+      var s = currentSettings();
+      var threshold = getThresholdForTry(tryNumber, s);
+      emitState('listening', {
+        message: tryNumber >= s.maxTries
+          ? ('Give it one more try! Say "' + target + '"!')
+          : ('Say "' + target + '"!')
+      });
+      emitDebug({ type: 'listen-start', tryNumber: tryNumber, maxTries: s.maxTries, threshold: threshold });
+
+      startRecognitionForTurn();
+
+      silenceTimer = setTimeout(function () {
+        if (listening && !settled && !cancelled) {
+          handleMissAndEscalate(false);
+        }
+      }, s.silenceTimeoutMs || 6500);
+    }
+
+    var promise = new Promise(function (resolve) {
+      resolvePromise = resolve;
+    });
+
+    var controller = {
+      promise: promise,
+      cancel: function () {
+        if (settled) return;
+        cancelled = true;
+        settled = true;
+        cleanup();
+        resolvePromise({
+          passed: false,
+          reason: 'cancelled',
+          tries: tryNumber,
+          bestScore: bestOverall.score,
+          bestTranscript: bestOverall.transcript,
+          matchedVia: bestOverall.via,
+          target: target,
+          vadTriggered: vadTriggeredAny
+        });
+      },
+      skip: function () {
+        if (settled) return;
+        finish({
+          passed: true,
+          reason: 'skipped',
+          tries: tryNumber,
+          bestScore: bestOverall.score,
+          bestTranscript: bestOverall.transcript,
+          matchedVia: bestOverall.via,
+          target: target,
+          vadTriggered: vadTriggeredAny
+        });
+      },
+      // Deterministic test hooks for headless Chrome & unit tests
+      simulateRecognition: function (alternatives, isFinal) {
+        handleRecognitionAlts(alternatives, isFinal !== false);
+      },
+      simulateVad: function (info) {
+        return handleVadAttempt(Object.assign({ durationMs: 350, peakRms: 0.08, synthetic: true, graceMs: 50 }, info || {}));
+      },
+      getState: function () {
+        var s = currentSettings();
+        return {
+          target: target,
+          tryNumber: tryNumber,
+          maxTries: s.maxTries,
+          threshold: getThresholdForTry(tryNumber, s),
+          listening: listening,
+          settled: settled
+        };
+      }
+    };
+
+    activeSession = controller;
+
+    // Kick off session: init VAD (if useMic), speak initial prompt, then start Try 1
+    (async function run() {
+      emitState('prompting', { message: promptText });
+      if (useMic) {
+        vad = createVadMonitor({
+          getSettings: currentSettings,
+          onLevel: params.onVadLevel,
+          onAttempt: handleVadAttempt,
+          onError: function (err) {
+            emitDebug({ type: 'vad-error', error: String(err) });
+          }
+        });
+        var vadOk = await vad.start();
+        emitDebug({ type: 'vad-init', ok: vadOk });
+      }
+      if (cancelled || settled) return;
+      await speak(promptText);
+      if (cancelled || settled) return;
+      beginListeningTurn();
+    })();
+
+    return controller;
+  }
+
+  // =========================================================================
+  // 7. Browser capability helper
+  // =========================================================================
+
+  function getCapabilities() {
+    var hasWindow = typeof window !== 'undefined';
+    var SR = hasWindow ? (window.SpeechRecognition || window.webkitSpeechRecognition || null) : null;
+    var hasGetUserMedia = !!(typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    var hasTts = !!(hasWindow && 'speechSynthesis' in window);
+    var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    var isIOS = /iP(hone|ad|od)/.test(ua) || (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var isStandalone = hasWindow && (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+
+    return {
+      speechRecognition: !!SR && (!hasWindow || window.isSecureContext !== false),
+      vad: hasGetUserMedia && hasWindow && !!(window.AudioContext || window.webkitAudioContext),
+      tts: hasTts,
+      isIOS: isIOS,
+      isStandalone: isStandalone
+    };
+  }
+
+  return {
+    DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+    THRESHOLD_PROFILES: THRESHOLD_PROFILES,
+    VAD_PROFILES: VAD_PROFILES,
+    normalizeText: normalizeText,
+    toddlerPhonetic: toddlerPhonetic,
+    normalizedEditDistance: normalizedEditDistance,
+    scoreSingleWord: scoreSingleWord,
+    stripEpenthesis: stripEpenthesis,
+    scoreAttempt: scoreAttempt,
+    getThresholdForTry: getThresholdForTry,
+    loadSettings: loadSettings,
+    saveSettings: saveSettings,
+    setEnrollmentProvider: setEnrollmentProvider,
+    getEnrollmentProvider: getEnrollmentProvider,
+    createVadMonitor: createVadMonitor,
+    speakText: speakText,
+    getCapabilities: getCapabilities,
+    ask: ask
+  };
+}));
