@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Move Along with Sunny · Labs</title>
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fff4d6">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="move-along.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="../../" aria-label="Back to the bookshelf · 回書架">🏠</a>
+  <h1>Move Along with Sunny <span lang="zh-Hant">跟著 Sunny 動一動</span></h1>
+  <span class="badge">Labs</span>
+</header>
+
+<main id="stage">
+  <section class="cam-panel" aria-label="Camera preview">
+    <div class="cam-wrap" id="camWrap">
+      <video id="cam" playsinline muted autoplay></video>
+      <canvas id="overlay"></canvas>
+      <div id="camMsg" class="cam-msg">📷 Camera starts when you tap Start<br><span lang="zh-Hant">按下開始後開啟相機</span></div>
+      <div id="found" class="found" data-state="off"><span class="dot"></span><span id="foundText">Looking for you…</span></div>
+      <svg id="ring" class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" class="ring-bg"/><circle cx="50" cy="50" r="46" class="ring-fg" id="ringFg"/></svg>
+    </div>
+    <p id="frameHint" class="frame-hint">Stand where you can see your whole body. <span lang="zh-Hant">站在鏡頭看得到全身的地方。</span></p>
+  </section>
+
+  <section class="show-panel" aria-label="Sunny shows the move">
+    <div class="stars" id="stars" aria-label="Moves done"></div>
+    <div class="sunny" id="sunny" data-move="idle">
+      <svg viewBox="0 0 200 240" aria-hidden="true">
+        <g class="body-g">
+          <ellipse class="shadow" cx="100" cy="228" rx="52" ry="7"/>
+          <g class="leg leg-l"><rect x="80" y="170" width="16" height="46" rx="8"/><ellipse cx="86" cy="218" rx="15" ry="8"/></g>
+          <g class="leg leg-r"><rect x="104" y="170" width="16" height="46" rx="8"/><ellipse cx="114" cy="218" rx="15" ry="8"/></g>
+          <rect class="dress" x="62" y="112" width="76" height="70" rx="26"/>
+          <g class="arm arm-l"><rect x="40" y="116" width="18" height="62" rx="9"/><circle cx="49" cy="180" r="12"/></g>
+          <g class="arm arm-r"><rect x="142" y="116" width="18" height="62" rx="9"/><circle cx="151" cy="180" r="12"/></g>
+          <circle class="head" cx="100" cy="70" r="46"/>
+          <path class="hair" d="M56 66 Q60 20 100 22 Q142 20 146 66 Q130 44 100 46 Q72 44 56 66Z"/>
+          <circle class="eye" cx="84" cy="72" r="5.5"/><circle class="eye" cx="116" cy="72" r="5.5"/>
+          <circle class="cheek" cx="74" cy="86" r="7"/><circle class="cheek" cx="126" cy="86" r="7"/>
+          <path class="mouth" d="M86 88 Q100 102 114 88"/>
+        </g>
+      </svg>
+    </div>
+    <p id="cue" class="cue">Move and learn! <span lang="zh-Hant">動一動學英文</span></p>
+    <p id="cueZh" class="cue-zh" lang="zh-Hant"></p>
+    <button id="startBtn" class="big" type="button">▶ Start <span lang="zh-Hant">開始</span></button>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>🔒 The camera stays on this device. No video or pictures are recorded or uploaded. <span lang="zh-Hant">相機畫面只在本機處理，不會錄影或上傳。</span></p>
+  <p class="grown">Grown-ups: <kbd>Space</kbd> = mark the move done · <kbd>→</kbd> = skip · <kbd>D</kbd> = show detection details. Best in Chrome or Edge on a laptop or TV. <span lang="zh-Hant">大人按鍵：空白鍵＝完成，→＝跳過。</span></p>
+  <pre id="debug" hidden></pre>
+</footer>
+
+<script src="gestures.js?v=1"></script>
+<script src="../../shared/analytics.js?v=1" defer></script>
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
