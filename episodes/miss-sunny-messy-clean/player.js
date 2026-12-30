@@ -1,0 +1,416 @@
+// Interactive voice-checkpoint player for Miss Sunny episodes.
+// The episode flow comes from window.EPISODE (episode.js). Voice only for the child; grown-up keys are hidden.
+(() => {
+  'use strict';
+  const EP = window.EPISODE;
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const num = (k, d) => { const v = parseFloat(params.get(k)); return isFinite(v) && v > 0 ? v : d; };
+  const LISTEN_MS = num('listen', (EP.listenMs || 8000) / 1000) * 1000;
+  const MISSING_MS = num('missing', 2.5) * 1000;   // how long a "clip not ready" card stays up
+  const RATE = num('rate', 1);
+  const TAIL_MS = 350;                              // ignore recognizer results right after a clip ends
+  const LANG_SWITCH_MS = 3000;                      // alternate en-US / zh-TW recognizers while listening
+
+  const stage = $('stage'), startEl = $('start'), startBtn = $('startBtn');
+  const vids = [$('v0'), $('v1')];
+  const listenEl = $('listen'), qEn = $('qEn'), qZh = $('qZh');
+  const missingEl = $('missing'), missingName = $('missingName');
+  const endEl = $('end'), heardEl = $('heard'), noteEl = $('note');
+
+  // ---------- debug ----------
+  let DEBUG = params.get('debug') === '1';
+  const debugLines = [];
+  function dbg(line) {
+    const t = new Date();
+    debugLines.push(('0' + t.getMinutes()).slice(-2) + ':' + ('0' + t.getSeconds()).slice(-2) + '.' + String(t.getMilliseconds()).padStart(3, '0') + ' ' + line);
+    if (debugLines.length > 12) debugLines.shift();
+    heardEl.textContent = debugLines.join('\n');
+  }
+  function setDebug(on) { DEBUG = on; heardEl.hidden = !on; }
+  setDebug(DEBUG);
+
+  // ---------- answer matching ----------
+  // Simplified -> Traditional for the words this episode uses (and a few common neighbours).
+  const S2T = { '乱': '亂', '干': '乾', '净': '淨', '脏': '髒', '齐': '齊', '这': '這', '个': '個', '么': '麼' };
+  function normalize(t) {
+    let s = String(t || '').normalize('NFKC').toLowerCase();
+    s = s.replace(/[\u2018\u2019']/g, '');
+    s = s.replace(/[\u4e00-\u9fff]/g, (c) => S2T[c] || c);
+    s = s.replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ');
+    return ' ' + s.replace(/\s+/g, ' ').trim() + ' ';
+  }
+  const isZh = (w) => /[\u4e00-\u9fff]/.test(w);
+  const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // All positions where one of the words occurs. English: whole words. Chinese: substring (no spaces in Chinese).
+  function findAll(s, words) {
+    const hits = [];
+    const compact = s.replace(/ /g, '');
+    for (const w of words || []) {
+      const nw = normalize(w).trim();
+      if (!nw) continue;
+      if (isZh(nw)) {
+        let i = compact.indexOf(nw);
+        while (i >= 0) { hits.push({ pos: i, word: nw }); i = compact.indexOf(nw, i + 1); }
+      } else {
+        const re = new RegExp(' ' + esc(nw).replace(/ /g, ' +') + ' ', 'g');
+        let m;
+        while ((m = re.exec(s)) !== null) { hits.push({ pos: m.index, word: nw }); re.lastIndex = m.index + 1; }
+      }
+    }
+    return hits;
+  }
+  // Judge one transcript for a checkpoint: 'correct', 'other' or null.
+  // If both choices are said ("messy or clean", repeating the question), the later word wins,
+  // unless it is a plain "A or B" question, which is not an answer.
+  function judge(text, cp) {
+    const s = normalize(text);
+    const a = findAll(s, cp.answers), o = findAll(s, cp.others);
+    if (!a.length && !o.length) return null;
+    if (a.length && o.length) {
+      if (/ (?:or|還是) /.test(s)) return 'other';
+      const lastA = Math.max(...a.map(h => h.pos)), lastO = Math.max(...o.map(h => h.pos));
+      return lastA > lastO ? 'correct' : 'other';
+    }
+    return a.length ? 'correct' : 'other';
+  }
+  // Several transcripts (alternatives): correct if any is correct.
+  function judgeAny(texts, cp) {
+    let sawOther = false;
+    for (const t of texts) { const j = judge(t, cp); if (j === 'correct') return 'correct'; if (j === 'other') sawOther = true; }
+    return sawOther ? 'other' : null;
+  }
+
+  // ---------- state ----------
+  const steps = EP.steps;
+  let started = false;
+  let stepIdx = -1;
+  let phase = 'idle';        // idle | clip | listen | feedback | missing | end
+  let cp = null;             // current checkpoint step
+  let attempt = 0;           // 1 or 2
+  let token = 0;             // invalidates stale callbacks
+  let front = 0;             // index of the visible <video>
+  let currentClip = null;
+  let listenTimer = null, tailTimer = null, langTimer = null, missingTimer = null;
+  let listenEndsAt = 0;
+  const log = [];            // state transitions, for tests
+  function setPhase(p, detail) {
+    phase = p;
+    log.push({ phase: p, step: stepIdx, clip: currentClip, attempt, detail: detail || '', t: Date.now() });
+    if (log.length > 200) log.shift();
+    dbg('-> ' + p + (detail ? ' ' + detail : ''));
+  }
+
+  // ---------- clip loading / preloading ----------
+  const pool = {};           // clip id -> hidden <video> used to preload
+  const missing = new Set();
+  function clipUrl(id) { return (EP.clips && EP.clips[id]) || ('video/' + id + '.mp4'); }
+  function preload(id) {
+    if (!id || pool[id] || missing.has(id)) return;
+    const v = document.createElement('video');
+    v.preload = 'auto'; v.muted = true; v.playsInline = true;
+    v.addEventListener('error', () => { missing.add(id); });
+    v.src = clipUrl(id);
+    v.load();
+    pool[id] = v;
+  }
+  // Preload everything that could come next from step i.
+  function preloadFrom(i) {
+    for (let k = i; k < Math.min(steps.length, i + 3); k++) {
+      const s = steps[k];
+      if (s.type === 'clip') preload(s.clip);
+      if (s.type === 'checkpoint') { preload(s.praise); preload(s.hint); preload(s.model); }
+    }
+  }
+  // available.json (written by prepare-clips.sh) lists the clips that exist, so missing clips are never requested.
+  const availReady = fetch('available.json', { cache: 'no-cache' })
+    .then(r => r.ok ? r.json() : null)
+    .then(list => { if (Array.isArray(list)) Object.keys(EP.clips || {}).forEach(id => { if (!list.includes(id)) missing.add(id); }); })
+    .catch(() => {});
+  function clipKnownMissing(id) {
+    return availReady.then(() => new Promise((resolve) => {
+      if (missing.has(id)) return resolve(true);
+      fetch(clipUrl(id), { method: 'HEAD' }).then(r => { if (!r.ok) missing.add(id); resolve(!r.ok); }).catch(() => resolve(false));
+    }));
+  }
+
+  // ---------- playback ----------
+  function showVideo(v) { vids.forEach(x => x.classList.toggle('front', x === v)); }
+  function pauseAll() { vids.forEach(v => { try { v.pause(); } catch (e) {} }); }
+
+  // Play clip id, then call done(). Missing clips show a short card instead.
+  async function playClip(id, done) {
+    const my = ++token;
+    currentClip = id;
+    hideListen();
+    missingEl.hidden = true;
+    if (await clipKnownMissing(id)) {
+      if (my !== token) return;
+      return showMissing(id, done, my);
+    }
+    // Use the other element so the current last frame stays visible until the next clip can draw.
+    const next = vids[1 - front];
+    const prev = vids[front];
+    next.onended = null; next.onerror = null;
+    if (next.getAttribute('src') !== clipUrl(id)) { next.src = clipUrl(id); next.load(); }
+    next.playbackRate = RATE;
+    next.muted = false;
+    const begin = () => {
+      if (my !== token) return;
+      front = 1 - front;
+      showVideo(next);
+      try { prev.pause(); } catch (e) {}
+    };
+    next.onended = () => { if (my === token) done(); };
+    next.onerror = () => { if (my !== token) return; missing.add(id); showMissing(id, done, my); };
+    setPhase(cp && (id === cp.praise || id === cp.hint || id === cp.model) ? 'feedback' : 'clip', id);
+    const p = next.play();
+    if (next.readyState >= 2) begin(); else next.addEventListener('playing', begin, { once: true });
+    if (p && p.catch) p.catch((e) => {
+      if (my !== token) return;
+      dbg('play failed: ' + (e && e.name));
+      if (e && e.name === 'NotAllowedError') {
+        note('Tap the screen to continue · 請點一下畫面');
+        stage.addEventListener('click', () => { note(''); next.play().catch(() => {}); }, { once: true });
+      }
+    });
+  }
+  function showMissing(id, done, my) {
+    setPhase('missing', id);
+    missingName.textContent = id;
+    missingEl.hidden = false;
+    clearTimeout(missingTimer);
+    const finish = () => { if (my !== token) return; clearTimeout(missingTimer); missingEl.hidden = true; done(); };
+    missingTimer = setTimeout(finish, MISSING_MS);
+    missingEl._finish = finish;
+  }
+  let noteTimer = null;
+  function note(text) { noteEl.textContent = text; noteEl.hidden = !text; clearTimeout(noteTimer); if (text) noteTimer = setTimeout(() => { noteEl.hidden = true; }, 5000); }
+
+  // ---------- flow ----------
+  function runStep(i) {
+    stepIdx = i;
+    preloadFrom(i);
+    const s = steps[i];
+    if (!s || s.type === 'end') return showEnd();
+    if (s.type === 'clip') return playClip(s.clip, () => runStep(i + 1));
+    if (s.type === 'checkpoint') { cp = s; attempt = 1; return startListening(); }
+  }
+  function afterCheckpoint() { const i = stepIdx; cp = null; attempt = 0; runStep(i + 1); }
+
+  function startListening() {
+    const my = ++token;
+    pauseAll();                         // stay on the last frame
+    attempt = attempt || 1;
+    qEn.textContent = cp.question || '';
+    qZh.textContent = cp.questionZh || '';
+    setPhase('listen', cp.id + ' try ' + attempt);
+    // Small tail so the end of her question can't be matched.
+    clearTimeout(tailTimer);
+    tailTimer = setTimeout(() => {
+      if (my !== token) return;
+      listenEl.hidden = false;
+      listenEndsAt = Date.now() + LISTEN_MS;
+      startRec('en-US');
+      scheduleLangSwitch(my);
+      clearTimeout(listenTimer);
+      listenTimer = setTimeout(() => { if (my === token) onListenTimeout(); }, LISTEN_MS);
+    }, TAIL_MS);
+  }
+  function scheduleLangSwitch(my) {
+    clearTimeout(langTimer);
+    langTimer = setTimeout(() => {
+      if (my !== token || phase !== 'listen') return;
+      if (Date.now() > listenEndsAt - 1200) return;   // not worth a restart near the end
+      if (!zhUnsupported) startRec(recLang === 'en-US' ? 'zh-TW' : 'en-US', true);
+      scheduleLangSwitch(my);
+    }, LANG_SWITCH_MS);
+  }
+  let zhUnsupported = false;
+  function stopListening() {
+    clearTimeout(listenTimer); clearTimeout(tailTimer); clearTimeout(langTimer);
+    stopRec();
+    listenEl.hidden = true;
+  }
+  function hideListen() { listenEl.hidden = true; }
+
+  function onHeard(texts, source) {
+    if (phase !== 'listen' || !cp || listenEl.hidden) { dbg('heard "' + texts.join('" | "') + '" ignored (' + phase + ')'); return; }
+    const j = judgeAny(texts, cp);
+    dbg('heard "' + texts.join('" | "') + '" (' + source + ') -> ' + (j || 'no answer') + ' @' + cp.id);
+    if (j === 'correct') onCorrect('voice');
+    // a wrong answer: keep listening until the window ends, he may try again
+  }
+  function onCorrect(why) {
+    if (phase !== 'listen' || !cp) return;
+    stopListening();
+    const c = cp;
+    setPhase('feedback', 'praise ' + c.id + ' (' + why + ')');
+    playClip(c.praise, afterCheckpoint);
+  }
+  function onListenTimeout() {
+    if (phase !== 'listen' || !cp) return;
+    stopListening();
+    const c = cp;
+    if (attempt === 1) {
+      attempt = 2;
+      setPhase('feedback', 'hint ' + c.id);
+      playClip(c.hint, startListening);
+    } else {
+      setPhase('feedback', 'model ' + c.id);
+      playClip(c.model, afterCheckpoint);
+    }
+  }
+  // Grown-up skip: go to the next main step.
+  function skipAhead() {
+    if (!started || phase === 'end' || phase === 'idle') return;
+    const wasMissing = phase === 'missing';
+    stopListening();
+    clearTimeout(missingTimer);
+    missingEl.hidden = true;
+    token++;
+    dbg('skip (' + phase + ')');
+    if (cp) return afterCheckpoint();
+    if (wasMissing && missingEl._finish) { /* fallthrough */ }
+    return runStep(stepIdx + 1);
+  }
+
+  function showEnd() {
+    token++;
+    stopListening();
+    pauseAll();
+    currentClip = null;
+    setPhase('end');
+    endEl.hidden = false;
+  }
+  function restart() {
+    endEl.hidden = true;
+    missingEl.hidden = true;
+    cp = null; attempt = 0;
+    runStep(0);
+  }
+
+  // ---------- speech recognition ----------
+  let SR = null;
+  try { SR = window.SpeechRecognition || window.webkitSpeechRecognition || null; } catch (e) { SR = null; }
+  const supported = !!SR && window.isSecureContext;
+  let rec = null, recLang = 'en-US', wantRec = false, recRestartTimer = null, recFails = 0;
+  let micBlocked = false;
+
+  function dropRec() {
+    if (!rec) return;
+    const old = rec; rec = null;
+    old.onend = old.onresult = old.onerror = old.onstart = null;
+    try { old.abort(); } catch (e) {}
+  }
+  function startRec(lang, switching) {
+    if (!supported || micBlocked) return;
+    wantRec = true;
+    recLang = lang || recLang;
+    if (rec) dropRec();
+    try { rec = new SR(); } catch (e) { return; }
+    const me = rec;
+    rec.lang = recLang;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 5;
+    rec.onresult = (ev) => {
+      if (me !== rec) return;
+      const from = typeof ev.resultIndex === 'number' ? ev.resultIndex : 0;
+      for (let i = from; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        const alts = [];
+        for (let j = 0; j < Math.min(r.length || 1, 5); j++) if (r[j] && r[j].transcript) alts.push(r[j].transcript);
+        if (alts.length) onHeard(alts, recLang + (r.isFinal ? ' final' : ' interim'));
+      }
+    };
+    rec.onerror = (ev) => {
+      if (me !== rec) return;
+      const err = ev && ev.error;
+      dbg('recognition error (' + recLang + '): ' + err);
+      if (err === 'not-allowed' || err === 'service-not-allowed') {
+        micBlocked = true; wantRec = false;
+        note('Microphone blocked. A grown-up can press Space when KO answers. · 麥克風被封鎖，大人可按空白鍵');
+      } else if (err === 'language-not-supported' && recLang === 'zh-TW') {
+        zhUnsupported = true;
+      } else if (err !== 'no-speech' && err !== 'aborted') {
+        recFails++;
+      }
+    };
+    rec.onend = () => {
+      if (me !== rec) return;
+      if (!wantRec || phase !== 'listen') return;
+      clearTimeout(recRestartTimer);
+      recRestartTimer = setTimeout(() => { if (wantRec && phase === 'listen') startRec(recLang); }, Math.min(150 * Math.pow(2, recFails), 1500));
+    };
+    try { rec.start(); dbg('listen ' + recLang + (switching ? ' (switch)' : '')); } catch (e) { dbg('start failed: ' + e.message); }
+  }
+  function stopRec() {
+    wantRec = false;
+    clearTimeout(recRestartTimer);
+    dropRec();
+  }
+  // Ask for mic permission inside the Start gesture.
+  function primeMic() {
+    if (!supported) { note('Voice answers need Chrome or Edge. A grown-up can press Space. · 語音需要 Chrome 或 Edge'); return; }
+    try {
+      const r = new SR();
+      r.lang = 'en-US';
+      r.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') micBlocked = true; };
+      r.start();
+      setTimeout(() => { try { r.abort(); } catch (e) {} }, 300);
+    } catch (e) {}
+  }
+
+  // ---------- start ----------
+  function goFullscreen() {
+    const el = document.documentElement;
+    const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (fn && !document.fullscreenElement) { try { const p = fn.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  }
+  function start() {
+    if (started) return;
+    started = true;
+    goFullscreen();
+    primeMic();
+    startEl.classList.add('gone');
+    runStep(0);
+  }
+  startBtn.addEventListener('click', start);
+
+  // ---------- grown-up keys (hidden) ----------
+  const CORRECT_KEYS = [' ', 'Spacebar', 'Enter', 'MediaPlayPause', 'MediaPlay', 'Select', 'Accept'];
+  const SKIP_KEYS = ['ArrowRight', 'MediaFastForward', 'MediaTrackNext', 'PageDown'];
+  document.addEventListener('keydown', (e) => {
+    const k = e.key;
+    if (k === 'd' || k === 'D') { setDebug(!DEBUG); return; }
+    if (!started) { if (CORRECT_KEYS.includes(k)) { e.preventDefault(); start(); } return; }
+    if (CORRECT_KEYS.includes(k)) {
+      e.preventDefault();
+      if (phase === 'listen') onCorrect('grown-up key');
+      else if (phase === 'end') restart();
+      return;
+    }
+    if (SKIP_KEYS.includes(k)) {
+      e.preventDefault();
+      if (phase !== 'end') skipAhead();
+    }
+  });
+  $('againBtn').addEventListener('click', restart);
+
+  // Preload the opening clips while the start screen is up (after we know which clips exist).
+  availReady.then(() => preloadFrom(0));
+  if (EP.poster) vids[0].poster = EP.poster;
+  document.title = EP.title + ' · ' + EP.titleZh;
+
+  // ---------- test hooks ----------
+  window.__simulateHeard = function (text) {
+    onHeard(Array.isArray(text) ? text : [text], 'simulated');
+  };
+  window.__episodeState = function () {
+    return { started, phase, step: stepIdx, stepType: steps[stepIdx] && steps[stepIdx].type, clip: currentClip,
+      checkpoint: cp && cp.id, attempt, recLang, supported, missing: Array.from(missing), log: log.slice() };
+  };
+  window.__judge = (text, cpId) => judge(text, steps.find(s => s.id === cpId));
+  window.__skip = skipAhead;
+})();

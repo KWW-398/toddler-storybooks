@@ -1,5 +1,6 @@
 // The first title in each collection provides its cover. New books need a matching shelf ID.
 window.STORY_COLLECTIONS = [
+  { id: "miss-sunny", title: "Miss Sunny", titleZh: "Sunny 老師" },
   { id: "poli-vocabulary", title: "Robocar Poli Theme Song Vocabulary", titleZh: "波力主題曲單字" },
   { id: "talk-together", title: "Talk Together", titleZh: "一起說英語" },
   { id: "everyday-english", title: "Everyday English", titleZh: "生活英語" },
@@ -7,6 +8,7 @@ window.STORY_COLLECTIONS = [
 ];
 
 window.BOOKSHELF = [
+  { shelf: "miss-sunny", title: "Miss Sunny: Messy and Clean", titleZh: "Sunny 老師：亂亂和乾淨", cover: "episodes/miss-sunny-messy-clean/img/cover.webp", href: "episodes/miss-sunny-messy-clean/" },
   { shelf: "poli-vocabulary", title: "Rescue Team Words", titleZh: "救援隊的詞語", cover: "books/rescue-team-words/img/page00.webp", href: "books/rescue-team-words/" },
   { shelf: "poli-vocabulary", title: "Animal Friends Words", titleZh: "動物朋友的詞語", cover: "books/animal-friends-words/img/page00.webp", href: "books/animal-friends-words/" },
   { shelf: "poli-vocabulary", title: "Bunny’s Picnic Rescue", titleZh: "小兔子的野餐救援行動", cover: "books/bunnys-picnic-rescue/img/page00.webp", href: "books/bunnys-picnic-rescue/", reading: "narrated" },

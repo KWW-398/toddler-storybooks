@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Miss Sunny: Messy and Clean · Sunny 老師：亂亂和乾淨</title>
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Storybooks">
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fbf3e1">
+<link rel="stylesheet" href="player.css">
+</head>
+<body>
+<div id="stage">
+  <video id="v0" class="front" playsinline preload="auto" poster="img/poster.webp"></video>
+  <video id="v1" playsinline preload="auto"></video>
+
+  <div id="listen" hidden aria-live="polite">
+    <div class="ear" aria-hidden="true">
+      <span class="ring"></span><span class="ring r2"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor" stroke="none"/>
+        <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>
+      </svg>
+    </div>
+    <div class="q"><span id="qEn"></span><small id="qZh" lang="zh-Hant"></small></div>
+  </div>
+
+  <div id="missing" hidden>
+    <div class="card">Clip not ready yet: <b id="missingName"></b><br><span lang="zh-Hant">這段影片還沒準備好</span></div>
+  </div>
+
+  <div id="note" hidden role="status"></div>
+  <pre id="heard" hidden></pre>
+
+  <div id="end" hidden>
+    <div class="endcard">
+      <h1>The End <small lang="zh-Hant">結束</small></h1>
+      <div class="endbtns">
+        <button id="againBtn" type="button">↻ Watch again <span lang="zh-Hant">再看一次</span></button>
+        <a id="homeBtn" href="../../">🏠 Bookshelf <span lang="zh-Hant">書架</span></a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="start">
+  <img id="startCover" src="img/cover.webp" alt="" draggable="false">
+  <h1 class="stitle">Miss Sunny: Messy and Clean <small lang="zh-Hant">Sunny 老師：亂亂和乾淨</small></h1>
+  <button id="startBtn" type="button">▶ Start 開始</button>
+  <p class="privacy">KO answers out loud; the video waits for his answer. Your browser may process speech online.<br><span lang="zh-Hant">請讓 KO 用說的回答，影片會等他回答。瀏覽器可能會在線上處理語音。</span></p>
+</div>
+
+<script src="episode.js"></script>
+<script src="player.js"></script>
+</body>
+</html>
