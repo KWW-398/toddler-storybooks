@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Say It! · Retry flow (Labs)</title>
+<link rel="icon" href="../favicon.png">
+<meta name="theme-color" content="#fff8e8">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="../shared/retry-flow.css?v=1">
+<link rel="stylesheet" href="demo.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="../" aria-label="Bookshelf">🏠</a>
+  <h1 id="title" title="Long-press for grown-up settings">Say it!</h1>
+  <button id="gear" class="gear" type="button" aria-label="Grown-up settings">⚙️</button>
+</header>
+
+<main>
+  <section id="card" class="card" aria-live="polite">
+    <div id="emoji" class="emoji">🍌</div>
+    <div id="word" class="word">banana</div>
+    <div id="model" class="model">ba-NA-na</div>
+  </section>
+
+  <div id="ladder" class="rf-ladder" aria-label="Tries"></div>
+  <p id="message" class="message">Tap Start, then say the word!</p>
+
+  <div class="controls">
+    <button id="startBtn" class="big" type="button">▶ Start</button>
+    <button id="nextBtn" class="small" type="button">Next word ▶</button>
+  </div>
+
+  <nav id="picker" class="picker" aria-label="Words"></nav>
+  <p id="caps" class="caps"></p>
+</main>
+
+<div id="settings" class="rf-settings-backdrop" hidden>
+  <div class="rf-settings-panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="rf-settings-header">
+      <h2 id="setTitle">Grown-up settings</h2>
+      <button id="closeSettings" class="rf-close-btn" type="button" aria-label="Close">✕</button>
+    </div>
+
+    <div class="rf-field">
+      <label>Strictness <small id="strictNote"></small></label>
+      <div class="rf-seg" id="strictness">
+        <button type="button" data-v="strict">Strict</button>
+        <button type="button" data-v="normal">Normal</button>
+        <button type="button" data-v="loose">Loose</button>
+      </div>
+    </div>
+
+    <div class="rf-field">
+      <label for="maxTries">Tries before any voice passes <small id="maxTriesVal"></small></label>
+      <input id="maxTries" type="range" min="1" max="5" step="1">
+    </div>
+
+    <div class="rf-field">
+      <label>Voice detection sensitivity <small>for noisy rooms choose Low</small></label>
+      <div class="rf-seg" id="vadSensitivity">
+        <button type="button" data-v="low">Low</button>
+        <button type="button" data-v="medium">Medium</button>
+        <button type="button" data-v="high">High</button>
+      </div>
+    </div>
+
+    <div class="rf-field">
+      <label for="vadMinMs">Shortest voice that counts <small id="vadMinVal"></small></label>
+      <input id="vadMinMs" type="range" min="120" max="600" step="10">
+    </div>
+
+    <div class="rf-field">
+      <label for="silence">Wait before helping <small id="silenceVal"></small></label>
+      <input id="silence" type="range" min="3000" max="12000" step="500">
+    </div>
+
+    <div class="rf-field">
+      <label for="voice">Speaking voice (English)</label>
+      <select id="voice"><option value="">Automatic (en-US)</option></select>
+    </div>
+
+    <div class="rf-field">
+      <label for="rate">Speaking speed <small id="rateVal"></small></label>
+      <input id="rate" type="range" min="0.55" max="1.1" step="0.05">
+      <button id="testVoice" type="button" class="small" style="margin-top:8px">🔊 Test voice</button>
+    </div>
+
+    <div class="rf-field">
+      <label><span><input id="debug" type="checkbox"> Show debug view</span> <small>heard words, scores, mic level</small></label>
+    </div>
+
+    <div class="rf-privacy-box">
+      <strong>🔒 Privacy</strong>
+      No recordings are saved or uploaded. Voice detection (the loudness meter) and word scoring run entirely in this browser.
+      Settings are stored only on this device. Note: the browser's own speech recognizer may send audio to its provider
+      to turn it into text (Chrome sends it to Google; Safari uses Apple's on-device or server recognizer).
+    </div>
+  </div>
+</div>
+
+<section id="debugBox" class="rf-debug-box" hidden>
+  <div>Mic level <span id="lvlText"></span></div>
+  <div class="rf-meter-wrap"><div id="lvlFill" class="rf-meter-fill"></div><div id="lvlThresh" class="rf-meter-thresh"></div></div>
+  <div id="dbgState"></div>
+  <div id="dbgLog" class="rf-debug-log"></div>
+</section>
+
+<script src="../shared/retry-flow.js?v=1"></script>
+<script src="demo.js?v=1"></script>
+</body>
+</html>
