@@ -1309,12 +1309,10 @@
         '<path d="M47 81 Q50 84 53 81 M42 88 Q50 96 58 88" fill="none" stroke="#493326" stroke-width="2.6" stroke-linecap="round"/>' +
         '</svg></div>' +
         '<div class="mh-copy"><div class="mh-word" id="momoWord"></div>' +
-        '<div class="mh-status" id="momoStatus"></div>' +
         '<div class="mh-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' +
-        '<div class="mh-tries" id="momoTries"></div></div>';
+        '</div>';
       frame.appendChild(box);
-      var wordEl = box.querySelector('#momoWord'), statusEl = box.querySelector('#momoStatus');
-      var triesEl = box.querySelector('#momoTries');
+      var wordEl = box.querySelector('#momoWord');
       var bars = box.querySelectorAll('.mh-meter i');
 
       // Parent override: double-tap this small corner spot, or press Enter.
@@ -1355,6 +1353,7 @@
       function synonymsFor(v) {
         return formsFor(v).filter(function (f) { return f !== v.verb; }).concat(v.zh ? [v.zh] : []).concat(v.verb === 'sit' ? ['坐'] : []).concat(v.verb === 'run' ? ['跑'] : []);
       }
+      function question(v) { return 'Can you say ' + v.verb + '?'; }
       function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
       function dropLegacy() {
         clearTimeout(recTimer);
@@ -1373,9 +1372,6 @@
         var hearing = state.phase === 'listening' && (n > 0.12 || Date.now() < heardUntil);
         if (n > 0.12 && state.phase === 'listening') heardUntil = Date.now() + 500;
         box.classList.toggle('hearing', hearing);
-        if (state.phase === 'listening' && current) {
-          statusEl.textContent = hearing ? 'I hear you! 我聽到了！' : 'Listening… 請說';
-        }
       }
       function render() {
         var showBox = !!(ctrl && mode !== 'off');
@@ -1383,21 +1379,10 @@
         corner.hidden = !(started && mode !== 'off' && targetVerb());
         if (!current || !showBox) return;
         box.setAttribute('data-phase', state.phase);
-        var chosen = state.chosen || current.verb;
-        var v = verbByName(chosen) || current;
-        wordEl.innerHTML = '';
-        var en = document.createElement('strong');
-        en.textContent = cap(v.verb);
-        var zh = document.createElement('span');
-        zh.lang = 'zh-Hant';
-        zh.textContent = ' ' + v.zh;
-        wordEl.appendChild(en); wordEl.appendChild(zh);
-        if (state.phase === 'prompting') statusEl.textContent = 'Can you say ' + current.verb + '?';
-        else if (state.phase === 'listening') statusEl.textContent = 'Listening… 請說';
-        else if (state.phase === 'modeling') statusEl.textContent = 'Listen to me: ' + cap(current.verb) + '!';
-        else if (state.phase === 'final-model') statusEl.textContent = "Let's listen: " + cap(current.verb) + '!';
-        else if (state.phase === 'success') statusEl.textContent = state.reason === 'voice-attempt-pass' ? 'Great trying! 你做到了！' : 'Yes! Great job! 好棒！';
-        triesEl.textContent = 'Try ' + state.tryNumber + ' of ' + state.maxTries;
+        // Keep the same reading cue visible as the microphone changes state.
+        wordEl.textContent = state.phase === 'success'
+          ? (state.reason === 'voice-attempt-pass' ? 'Great trying!' : 'Yes! Great job!')
+          : question(current);
         updateListen();
       }
       function cancel() {
@@ -1477,7 +1462,7 @@
           // The recorded narration says "Momo is jumping!", not the bare action word,
           // so model the exact word with RetryFlow's slow English voice.
           modelText: cap(target.verb) + '! ' + cap(target.verb) + '!',
-          promptText: 'Can you say ' + target.verb + '?',
+          promptText: question(target),
           storyMode: true,
           routeRecognition: function (texts, isFinal) { return route(texts, isFinal, target); },
           onState: function (st) {
@@ -1621,12 +1606,10 @@
             }
             return false;
           }
-          listen.classList.add('show');
-          listen.classList.toggle('always', mode === 'always');
+          // Announce the same cue without displaying a second copy in the footer.
+          listen.classList.add('show', 'always');
           listen.classList.remove('reading');
-          listenText.textContent = state.phase === 'listening'
-            ? 'Say “' + current.verb + '”, “next” or “back”'
-            : 'Say “' + current.verb + '”';
+          listenText.textContent = wordEl.textContent;
           micBtn.classList.toggle('on', mode === 'turn');
           micBtn.setAttribute('aria-pressed', String(mode === 'turn'));
           micLabel.textContent = mode === 'turn' ? 'Voice on 語音開' : 'Voice 語音';

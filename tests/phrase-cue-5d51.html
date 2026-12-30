@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><base href="/books/rescue-team-words/"><meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Rescue Team Words · 救援隊的詞語</title>
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Storybooks">
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fbf3e1">
+<link rel="stylesheet" href="../../assets/reader.css">
+<link rel="stylesheet" href="../what-can-momo-do/momo-retry.css">
+
+
+</head>
+<body>
+<div id="reader">
+  <header id="topbar">
+    <a id="home" href="../../" aria-label="Bookshelf 書架">🏠</a>
+    <div id="title"></div>
+    <div id="voices" role="group" aria-label="Voice">
+      <button class="vbtn on" data-voice="female" type="button">Mama 媽媽</button>
+      <button class="vbtn" data-voice="male" type="button">Papa 爸爸</button>
+    </div>
+    <button id="micBtn" type="button" aria-pressed="false"><span class="micico">🎤</span><span id="micLabel">Voice 語音</span></button>
+    <button id="alwaysBtn" type="button" aria-pressed="false"><span class="micico">♾️</span><span id="alwaysLabel">Always 一直聽</span></button>
+  </header>
+
+  <main id="stage">
+    <button id="prev" class="arrow" type="button" aria-label="Previous page 上一頁">◀</button>
+    <div id="frame">
+      <img id="pageImg" alt="" draggable="false">
+      <div id="listen" aria-live="polite"><span class="pulse">🎤</span><span id="listenText">Listening… 請說</span></div>
+      <div id="flash" aria-live="assertive"></div>
+      <div id="debug" hidden></div>
+    </div>
+    <button id="next" class="arrow" type="button" aria-label="Next page 下一頁">▶</button>
+  </main>
+
+  <footer id="bottombar">
+    <button id="replay" type="button" aria-label="Read again 再讀一次">🔁 <span>Again 再一次</span></button>
+    <div id="dots" aria-hidden="true"></div>
+    <div id="note" role="status"></div>
+  </footer>
+</div>
+
+<div id="start">
+  <img id="startCover" alt="" draggable="false">
+  <button id="startBtn" type="button">▶ Start 開始</button>
+</div>
+
+<div id="rotate">📱↻<br>Please turn the device sideways<br>請把裝置轉成橫向</div>
+
+<audio id="player" preload="auto" playsinline></audio>
+
+<script src="book.js?v=rescue-strong-bear1"></script>
+<script type=module>
+import {installFullscreen} from '/assets/fullscreen.js?v=4';
+const $=id=>document.getElementById(id),img=$('pageImg'),frame=$('frame'),prevBtn=$('prev'),nextBtn=$('next'),flash=$('flash'),listen=$('listen'),pages=BOOK.pages,idx=1,dots=$('dots'),VERBS=BOOK.verbs,VERB_BOOK=true,started=true,mode='always',verbByName=n=>VERBS.find(v=>v.verb===n),updateListen=()=>{};
+$('start').remove();$('title').textContent=BOOK.title+' · '+BOOK.titleZh;
+let voice;
+var reader = $('reader'), stage = $('stage'), bar = $('bottombar');
+  bar.insertBefore(prevBtn, bar.firstChild);
+  bar.appendChild(listen);
+  bar.appendChild(flash);
+  bar.appendChild(nextBtn);
+
+
+function fitPage() {
+    if (!img.naturalHeight) return;
+    if (document.body.classList.contains('picture-mode')) {
+      // Match the actual image bounds so video overlays stay aligned.
+      var fullWidth = Math.min(frame.clientWidth, frame.clientHeight * img.naturalWidth / img.naturalHeight);
+      img.style.setProperty('--full-width', fullWidth + 'px');
+      return;
+    }
+    var top = $('topbar').offsetTop;
+    var bottom = ($('verbBar') || bar).offsetTop;
+    var pageWidth = (bottom - top - 6) * img.naturalWidth / img.naturalHeight;
+    var margin = (stage.clientWidth - pageWidth) / 2;
+    reader.classList.toggle('wide', margin >= 87 && bottom - top >= 210);
+    reader.style.setProperty('--side', Math.max(0, Math.min(140, Math.floor(margin - 12))) + 'px');
+  }
+  img.addEventListener('load', fitPage);
+  window.addEventListener('resize', fitPage);
+  if (window.ResizeObserver) {
+    var pageObserver = new ResizeObserver(fitPage);
+    pageObserver.observe(reader);
+    pageObserver.observe(bar);
+  }
+
+  // ---------- dots ----------
+  for (var d = 0; d < pages.length; d++) {
+    var s = document.createElement('span'); s.className = 'dot'; dots.appendChild(s);
+  }
+  function updateDots() {
+    for (var i = 0; i < dots.children.length; i++) dots.children[i].classList.toggle('on', i === idx);
+  }
+
+
+var vb = document.createElement('button');
+    vb.className = 'vbtn'; vb.type = 'button'; vb.setAttribute('data-voice', 'grok');
+    vb.textContent = 'Grok voice 影片原音';
+    var vbox = $('voices');
+    vbox.insertBefore(vb, vbox.firstChild);
+    voice = 'grok';
+
+$('voices').querySelectorAll('.vbtn').forEach(x=>x.classList.toggle('on',x===vb))
+var verbBar = null, verbBtns = {};
+  function highlightVerb() {
+    if (!verbBar) return;
+    VERBS.forEach(function (v) { verbBtns[v.verb].classList.toggle('on', v.page === idx); });
+  }
+  if (VERB_BOOK) {
+    verbBar = document.createElement('div');
+    verbBar.id = 'verbBar';
+    verbBar.setAttribute('role', 'group');
+    verbBar.setAttribute('aria-label', 'Verbs 動作');
+    VERBS.forEach(function (v) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'verbBtn'; b.setAttribute('data-verb', v.verb);
+      var e = document.createElement('span'); e.className = 've'; e.textContent = v.verb;
+      var z = document.createElement('span'); z.className = 'vz'; z.textContent = v.zh;
+      b.appendChild(e); b.appendChild(z);
+      b.addEventListener('click', function () {
+        if (!started) return;
+        dbg('verb button: ' + v.verb);
+        lastAct = { cmd: 'verb:' + v.verb, time: Date.now() };
+        handleCommand('verb:' + v.verb, 'tap');
+      });
+      verbBtns[v.verb] = b;
+      verbBar.appendChild(b);
+    });
+    reader.insertBefore(verbBar, bar);
+    if (pageObserver) pageObserver.observe(verbBar);
+    document.body.classList.add('verbbook');
+  }
+
+  
+highlightVerb();updateDots();$('alwaysBtn').classList.add('on');$('alwaysBtn').setAttribute('aria-pressed','true');$('alwaysLabel').textContent='Always listening\n一直聽';
+listen.classList.add('show','always');
+installFullscreen(bar,nextBtn,fitPage,{picture:img});
+const touch=document.createElement('style');touch.textContent=(await (await fetch('/shared/voice-landscape.css')).text()).replace('(any-pointer: coarse)','(min-width: 1px)');document.head.appendChild(touch);
+var ctrl = null, ready = false, current = null;
+      var state = { phase: 'idle', tryNumber: 1, maxTries: 3 };
+      var history = [], results = [];
+      var smooth = 0, heardUntil = 0;
+      var box = document.createElement('div');
+      box.id = 'momoHear';
+      box.hidden = true;
+      box.innerHTML =
+        '<div class="mh-bunny" aria-hidden="true"><svg viewBox="0 0 100 110">' +
+        '<g class="mh-ears"><ellipse cx="35" cy="29" rx="12" ry="26" fill="#fffaf0" stroke="#9a6545" stroke-width="3" transform="rotate(-14 35 29)"/>' +
+        '<ellipse cx="35" cy="29" rx="5.5" ry="17" fill="#f4b8ad" transform="rotate(-14 35 29)"/>' +
+        '<ellipse cx="65" cy="29" rx="12" ry="26" fill="#fffaf0" stroke="#9a6545" stroke-width="3" transform="rotate(14 65 29)"/>' +
+        '<ellipse cx="65" cy="29" rx="5.5" ry="17" fill="#f4b8ad" transform="rotate(14 65 29)"/></g>' +
+        '<ellipse cx="50" cy="76" rx="35" ry="29" fill="#fffaf0" stroke="#9a6545" stroke-width="3"/>' +
+        '<circle cx="38" cy="73" r="4" fill="#493326"/><circle cx="62" cy="73" r="4" fill="#493326"/>' +
+        '<ellipse cx="29" cy="83" rx="6" ry="3.5" fill="#f4b8ad"/><ellipse cx="71" cy="83" rx="6" ry="3.5" fill="#f4b8ad"/>' +
+        '<path d="M47 81 Q50 84 53 81 M42 88 Q50 96 58 88" fill="none" stroke="#493326" stroke-width="2.6" stroke-linecap="round"/>' +
+        '</svg></div>' +
+        '<div class="mh-copy"><div class="mh-word" id="momoWord"></div>' +
+        '<div class="mh-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' +
+        '</div>';
+      frame.appendChild(box);
+      var wordEl = box.querySelector('#momoWord');
+      var bars = box.querySelectorAll('.mh-meter i');
+
+      // Parent override: double-tap this small corner spot, or press Enter.
+      var corner = document.createElement('button');
+      corner.type = 'button';
+      corner.id = 'momoApprove';
+      corner.hidden = true;
+      corner.setAttribute('aria-label', 'Parent: accept as correct');
+      corner.title = 'Parent: double-tap here (or press Enter) if the child said it';
+      corner.textContent = '✓';
+      frame.appendChild(corner);
+      var lastTap = 0;
+      corner.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var now = Date.now();
+        if (now - lastTap < 800) { lastTap = 0; approve('tap'); }
+        else lastTap = now;
+      });
+      ['touchstart', 'touchend'].forEach(function (name) {
+        corner.addEventListener(name, function (e) { e.stopPropagation(); }, { passive: true });
+      });
+
+      function targetVerb() {
+        for (var k = idx + 1; k < pages.length; k++) {
+          if (pages[k].verb) {
+            for (var j = 0; j < VERBS.length; j++) if (VERBS[j].page === k) return VERBS[j];
+          }
+        }
+        return null;
+      }
+      
+function question(v) { return 'Can you say ' + v.verb + '?'; }
+function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+      function dropLegacy() {
+        clearTimeout(recTimer);
+        clearTimeout(startWatch);
+        dropRec();
+        recRunning = false;
+        recStarting = false;
+      }
+      function setLevel(n) {
+        smooth = Math.max(n, smooth * 0.55);
+        box.style.setProperty('--level', smooth.toFixed(3));
+        for (var i = 0; i < bars.length; i++) {
+          var threshold = (i + 0.5) / bars.length;
+          bars[i].classList.toggle('on', smooth >= threshold * 0.85);
+        }
+        var hearing = state.phase === 'listening' && (n > 0.12 || Date.now() < heardUntil);
+        if (n > 0.12 && state.phase === 'listening') heardUntil = Date.now() + 500;
+        box.classList.toggle('hearing', hearing);
+
+      }
+      function render() {
+        var showBox = !!(ctrl && mode !== 'off');
+        box.hidden = !showBox;
+        corner.hidden = !(started && mode !== 'off' && targetVerb());
+        if (!current || !showBox) return;
+        box.setAttribute('data-phase', state.phase);
+        // Keep the same reading cue visible as the microphone changes state.
+        wordEl.textContent = state.phase === 'success'
+          ? (state.reason === 'voice-attempt-pass' ? 'Great trying!' : 'Yes! Great job!')
+          : question(current);
+        updateListen();
+      }
+      
+ctrl={}; current=targetVerb();state.phase='prompting';render();
+img.src=pages[idx].image;img.alt=pages[idx].text;await img.decode();await document.fonts.ready;
+if(location.search.includes('full'))document.body.classList.add('picture-mode');
+fitPage();
+if(location.search.includes("run")){
+const tests=[{"verb":"flying high","zh":"飛得高高"},{"verb":"way up high in the sky","zh":"高高在天上"},{"verb":"brave","zh":"勇敢"},{"verb":"strong","zh":"強壯"},{"verb":"smart","zh":"聰明"},{"verb":"friendly","zh":"友善"},{"verb":"here to help","zh":"來幫忙"},{"verb":"on the way","zh":"在路上"},{"verb":"save the day","zh":"解救大家"},{"verb":"meet","zh":"遇見"},{"verb":"always","zh":"總是"},{"verb":"anywhere","zh":"任何地方"},{"verb":"through","zh":"穿過"},{"verb":"true","zh":"對"},{"verb":"false","zh":"錯"},{"verb":"guaranteed","zh":"保證"},{"verb":"amazing","zh":"好厲害"},{"verb":"doubt","zh":"懷疑"},{"verb":"until","zh":"直到"},{"verb":"jump","zh":"跳"},{"verb":"sit","zh":"坐下來"},{"verb":"eat","zh":"吃"},{"verb":"sleep","zh":"睡覺"},{"verb":"run","zh":"跑步"},{"verb":"clap","zh":"拍手"},{"verb":"wave","zh":"揮手"},{"verb":"drink","zh":"喝水"},{"verb":"hug","zh":"抱抱"},{"verb":"dance","zh":"跳舞"},{"verb":"turn","zh":"轉一圈"}],errors=new Set();let count=0;
+const rect=x=>x.getBoundingClientRect(),hit=(a,b)=>a.width&&a.height&&b.width&&b.height&&a.x<b.right&&b.x<a.right&&a.y<b.bottom&&b.y<a.bottom;
+for(const full of [false,true]){
+ document.body.classList.toggle('picture-mode',full);fitPage();
+ for(const inset of [0,44]){
+ document.body.style.setProperty('--voice-left',Math.max(6,inset)+'px');document.body.style.setProperty('--voice-right',Math.max(6,inset)+'px');
+ const targets=[img,...reader.querySelectorAll('button:not(#momoApprove),a')].map(rect);
+ for(current of tests)for(const phase of ['prompting','listening','modeling','final-model','success']){
+ state.phase=phase;render();if(phase==="listening")setLevel(.6);count++;
+ const a=rect(box),b=rect(corner);
+ if(targets.some(t=>hit(a,t)||hit(b,t))||hit(a,b))errors.add('overlap');
+ if(a.top<0||a.right>innerWidth||a.bottom>innerHeight||!a.height)errors.add('bounds');
+ if(phase!=="success"&&wordEl.textContent!=="Can you say "+current.verb+"?")errors.add("wrong cue");for(const e of [wordEl])if(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1)errors.add(e.id+' '+current.verb+' '+phase+' '+inset);
+ }
+ }
+}
+document.body.innerHTML='';const pre=document.createElement('pre');pre.textContent='Checked '+innerWidth+' x '+innerHeight+' '+count+' cases: '+errors.size+' issues '+[...errors].join(', ');document.body.append(pre);
+}
+</script></body></html>

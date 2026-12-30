@@ -47,6 +47,9 @@
     font-size: clamp(14px, 2vw, 18px) !important;
     grid-row: 1 / 3;
   }
+  body #momoHear .mh-copy { grid-template-columns: minmax(0, auto) auto; }
+  body #momoHear .mh-word { font-weight: 700; line-height: 1.3; }
+  body #momoHear .mh-copy .mh-meter { grid-column: 2; }
   body :is(#storyVoice, #momoHear) .mh-word span { font-size: 13px; }
   body :is(#storyVoice, #momoHear) .mh-status { margin: 0; font-size: 13px; }
   body :is(#storyVoice, #momoHear) .mh-tries { margin: 0; font-size: 11px; grid-area: 2 / 2; }
