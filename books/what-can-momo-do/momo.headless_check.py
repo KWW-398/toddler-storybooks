@@ -436,7 +436,7 @@ async def main():
             await finish(b,pg,"sit without microphone")
 
         async def run():
-            ver="?v=momo-run3"
+            ver="?v=momo-run4"
             b,pg=await session(timeout=15000,viewport={"width":1440,"height":1100})
             await listening(pg)
             btn=pg.locator('[data-verb="run"]')
@@ -455,7 +455,7 @@ async def main():
                 await at(pg,5)
                 check("voice '"+u+"' jumps to page 5",await video(pg)=="video/run.mp4"+ver)
             await pg.wait_for_function("""() => {const i=document.getElementById('pageImg');
-              return i.complete && i.naturalWidth>0 && i.getAttribute('src')==='img/page05.webp?v=momo-run3';}""")
+              return i.complete && i.naturalWidth>0 && i.getAttribute('src')==='img/page05.webp?v=momo-run4';}""")
             d=await pg.evaluate("""() => {
               const i=document.getElementById('pageImg'), v=document.getElementById('pageVideo');
               const a=i.getBoundingClientRect(), b=v.getBoundingClientRect();
@@ -475,7 +475,7 @@ async def main():
                 check("page 5 displays the rebuilt picture",shown.size==expected_img.size and ImageChops.difference(shown,expected_img).getbbox() is None)
             check("page 5 uses the new English caption",d["w"]==1400 and d["h"]==1028 and d["text"]=="The bunny is running.",d)
             check("page 5 video stays above the bilingual text band",abs(d["videoBottom"]-d["bandTop"])<3,d)
-            check("new run video plays with the Grok voice",d["voice"]=="grok" and not d["muted"] and not d["error"] and d["vw"]==1280 and d["vh"]==720,d)
+            check("new run video plays with the Grok voice",d["voice"]=="grok" and not d["muted"] and not d["error"] and d["vw"]==1280 and d["vh"]==704,d)
             check("run button is highlighted",d["active"],d)
             for g in ["female","male"]:
                 await pg.locator('[data-voice="'+g+'"]').evaluate("e=>e.click()")

@@ -24,12 +24,12 @@ function load(book = 'what-can-momo-do') {
 const w = load();
 const classify = text => { const c = w.classifyOne(text); return c ? c.cmd : null; };
 
-test('page 5 shows the bunny running outside and back home with refreshed media', () => {
+test('page 5 shows the bunny running outdoors with refreshed media', () => {
   const b = w.BOOK, p = b.pages[5];
   assert.equal(p.verb, 'run');
   assert.equal(p.text, 'The bunny is running.');
-  assert.equal(p.image, 'img/page05.webp?v=momo-run3');
-  assert.equal(p.video, 'video/run.mp4?v=momo-run3');
+  assert.equal(p.image, 'img/page05.webp?v=momo-run4');
+  assert.equal(p.video, 'video/run.mp4?v=momo-run4');
   assert.equal(p.audio.female, 'audio/female/page05.mp3?v=momo-run2');
   assert.equal(p.audio.male, 'audio/male/page05.mp3?v=momo-run2');
   for (const f of [p.image, p.video, p.audio.female, p.audio.male]) {
