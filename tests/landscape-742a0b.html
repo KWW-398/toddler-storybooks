@@ -6,8 +6,8 @@ const css="/* Touch landscape: use a single row outside the picture, including i
 let n=0, done=0, before=0;
 const overlaps=(a,b)=>a.width&&a.height&&b.width&&b.height&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
 async function run(book) {
- const url=new URL(book.href,location.href),raw=await (await fetch(url)).text();
- const f=document.createElement('iframe');f.width=844;f.height=390;
+ const url=new URL(book.href,location.origin),raw=await (await fetch(url)).text();
+ if(!raw.includes("<head>"))throw Error(url);const f=document.createElement('iframe');f.width=844;f.height=390;
  const loaded=new Promise(resolve=>f.onload=resolve);
  f.srcdoc=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<head>/i,'<head><base href="'+url.href+'">').replace(/<\/head>/i,'<link rel="stylesheet" href="/shared/story-voice.css?v=all1"></head>');
  document.body.append(f);await loaded;
