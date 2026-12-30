@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Interactive video (Labs)</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fff8e8">
+<link rel="stylesheet" href="../../shared/retry-flow.css?v=1">
+<link rel="stylesheet" href="player.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="../../" aria-label="Bookshelf">🏠</a>
+  <h1><span id="title"></span> <small id="titleZh" lang="zh-Hant"></small></h1>
+</header>
+
+<main>
+  <div id="stage" data-phase="idle">
+    <div id="videoMount"></div>
+    <div id="loading" class="loading">Loading video… 影片載入中…</div>
+
+    <div id="cue" hidden aria-live="polite">
+      <div id="mic" class="mic" aria-hidden="true">
+        <span class="ring"></span><span class="ring r2"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor" stroke="none"/>
+          <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>
+        </svg>
+      </div>
+      <div class="cue-copy">
+        <div class="q-en" id="qEn"></div>
+        <div class="q-zh" id="qZh" lang="zh-Hant"></div>
+        <div class="cue-status" id="cueStatus">Your turn! 換你說！</div>
+        <div id="meter" class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="tries" id="tries"></div>
+      </div>
+    </div>
+
+    <button id="approve" class="approve" type="button" aria-label="Parent: accept as correct" title="Parent: double-tap if the child answered">✓</button>
+
+    <div id="startLayer" class="layer">
+      <div class="card">
+        <p class="big">Watch, then answer! <span lang="zh-Hant">看影片，回答問題！</span></p>
+        <p>When the video asks a question, it pauses. Say the answer, and the video keeps going.<br><span lang="zh-Hant">影片問問題時會暫停，小朋友說出答案後，影片會繼續播放。</span></p>
+        <button id="startBtn" class="start" type="button">▶ Start 開始</button>
+        <p id="startError" class="err" hidden></p>
+        <p class="grownup">Grown-ups: while it waits, Space = the child answered, → = skip.</p>
+      </div>
+    </div>
+
+    <div id="endLayer" class="layer" hidden>
+      <div class="card">
+        <p class="big">All done! Great talking! 🎉<br><span lang="zh-Hant">完成了！說得真棒！</span></p>
+        <button id="replayBtn" class="start" type="button">↻ Watch again 再看一次</button>
+        <p><a href="../../">Back to the bookshelf 回書架</a></p>
+      </div>
+    </div>
+  </div>
+
+  <p id="pocNote" class="poc"></p>
+  <p class="poc"><a id="altLink" href="?episode=test">Try the local mp4 test clip</a> · <a href="../../">Bookshelf</a></p>
+</main>
+
+<script src="../../shared/analytics-config.js?v=1"></script>
+<script src="../../shared/analytics.js?v=2"></script>
+<script src="../../shared/retry-flow.js?v=2"></script>
+<script src="episode-rachel.js?v=1"></script>
+<script src="episode-test.js?v=1"></script>
+<script src="player.js?v=1"></script>
+<script>
+  if (new URLSearchParams(location.search).get('episode') === 'test') {
+    document.getElementById('altLink').href = './';
+    document.getElementById('altLink').textContent = 'Back to the Ms Rachel proof of concept';
+  }
+</script>
+</body>
+</html>
