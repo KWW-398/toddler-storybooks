@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Show Me! · Camera game (Labs)</title>
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fff4dc">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="../../shared/retry-flow.css?v=1">
+<link rel="stylesheet" href="show-me.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="../../" aria-label="Bookshelf">🏠</a>
+  <h1>Show me! <small>Labs</small></h1>
+  <button id="flipBtn" class="icon-btn" type="button" aria-label="Switch camera" title="Switch camera" hidden>🔄</button>
+</header>
+
+<main>
+  <section id="prompt" class="prompt" aria-live="polite">
+    <div id="promptEmoji" class="prompt-emoji">👀</div>
+    <div class="prompt-text">
+      <div id="promptLine" class="prompt-line">Show me!</div>
+      <div id="promptZh" class="prompt-zh" lang="zh-Hant">拿給我看！找找看，拿起來給鏡頭看。</div>
+    </div>
+  </section>
+
+  <div id="stage" class="stage">
+    <video id="cam" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div id="guide" class="guide" aria-hidden="true">
+      <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+      <svg class="ring" viewBox="0 0 100 100" preserveAspectRatio="none"><rect id="ringRect" x="2" y="2" width="96" height="96" rx="8" pathLength="100"/></svg>
+      <div id="guideLabel" class="guide-label">Hold it here!<br><span lang="zh-Hant">拿在這裡</span></div>
+    </div>
+    <div id="status" class="status" hidden></div>
+
+    <div id="startPanel" class="panel start-panel">
+      <div class="panel-emoji">🧸🔴🚗</div>
+      <h2>Show me something!</h2>
+      <p>The camera looks for the color or thing we ask for.<br><span lang="zh-Hant">鏡頭會找小朋友拿起來的顏色或東西。畫面只在這台裝置上處理，不會上傳。</span></p>
+      <div class="modes" role="radiogroup" aria-label="Game">
+        <button type="button" class="mode on" data-mode="colors">🎨 Colors<br><small>red, blue, yellow, green</small></button>
+        <button type="button" class="mode" data-mode="objects">🧸 Things<br><small>car, ball, cup, book, teddy bear</small></button>
+        <button type="button" class="mode" data-mode="mix">🌈 Both</button>
+      </div>
+      <label class="sayback"><input id="sayBack" type="checkbox" checked> Then ask the child to say the word <span lang="zh-Hant">找到後請小朋友跟著說</span></label>
+      <button id="startBtn" class="big" type="button">▶ Start · 開始</button>
+      <p id="startNote" class="note"></p>
+    </div>
+
+    <div id="donePanel" class="panel done-panel" hidden>
+      <div class="panel-emoji">🎉</div>
+      <h2>All done!</h2>
+      <div id="doneStars" class="done-stars"></div>
+      <button id="againBtn" class="big" type="button">▶ Play again</button>
+    </div>
+
+    <div id="celebrate" class="celebrate" hidden aria-hidden="true">
+      <div id="celebrateEmoji" class="celebrate-emoji">⭐</div>
+      <div id="celebrateWord" class="celebrate-word">Red!</div>
+    </div>
+    <div id="confetti" class="confetti" aria-hidden="true"></div>
+  </div>
+
+  <div id="dots" class="dots" aria-label="Rounds"></div>
+  <p id="message" class="message">Tap Start to play.</p>
+
+  <details class="grownups">
+    <summary>For grown-ups · 給爸媽</summary>
+    <ul>
+      <li>Point the camera at the child (a laptop on the table, or a phone propped up facing the sofa). Use 🔄 to switch between the front and back camera.</li>
+      <li>Ask the child to hold the thing up <b>in the middle box</b>, close to the camera, so it fills most of the box.</li>
+      <li>Hidden keys: <b>Space</b> = count it as found (or skip the say-it-back part), <b>→</b> = skip this round, <b>D</b> = show what the camera sees (for checking).</li>
+      <li>If nothing is found for about 20 seconds, the game gives a gentle hint and asks again.</li>
+      <li>Colors work best in bright, even light. Warm yellow lamps can make white look yellow, and a red or blue sofa or shirt behind the child can count by mistake.</li>
+      <li>Things mode downloads the object detector (about 9–10 MB) the first time; colors need no download.</li>
+      <li>Privacy: the camera picture and microphone sound are processed in the browser and never uploaded by this page. (If say-it-back is on, the browser's own speech recognition may send sound to its maker, as in the other voice stories.) <span lang="zh-Hant">隱私：攝影機畫面只在瀏覽器內處理，本頁不會上傳。</span></li>
+    </ul>
+  </details>
+  <p class="privacy">📷 The camera stays on this device. Nothing is uploaded. <span lang="zh-Hant">攝影機畫面只在本機處理，不會上傳。</span></p>
+</main>
+
+<div id="debug" class="debug" hidden></div>
+
+<script src="../../shared/analytics-config.js"></script>
+<script src="../../shared/analytics.js"></script>
+<script src="../../shared/retry-flow.js"></script>
+<script type="module" src="show-me.js?v=1"></script>
+</body>
+</html>
