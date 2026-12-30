@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Read in your voice · 用你的聲音說故事</title>
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fbf3e1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="../../">← <span>Bookshelf <small lang="zh-Hant">回書架</small></span></a>
+  <span class="lab">Labs · 小小實驗室</span>
+</header>
+<main>
+  <section class="intro">
+    <div>
+      <p class="eyebrow">A family read-along · 親子共讀</p>
+      <h1>Read in your voice <span lang="zh-Hant">用你的聲音說故事</span></h1>
+      <p class="subtitle">Record a page at a time, then listen together with the child.<br><span lang="zh-Hant">一頁一頁錄下故事，再和小朋友一起聽。</span></p>
+    </div>
+    <div class="moon" aria-hidden="true">🌙</div>
+  </section>
+
+  <p class="privacy">🔒 Your recordings stay on this device and are never uploaded. <span lang="zh-Hant">錄音只會儲存在這台裝置上，不會上傳。</span></p>
+
+  <section class="settings" aria-label="Book and voice 故事與聲音">
+    <div class="field">
+      <label for="bookSelect">Choose a book <span lang="zh-Hant">選擇故事書</span></label>
+      <select id="bookSelect"><option value="why-does-the-moon-change">Why Does the Moon Change? · 月亮為什麼會變臉？</option></select>
+    </div>
+    <div class="field">
+      <span class="label" id="voiceLabel">Who is reading? <span lang="zh-Hant">誰來說故事？</span></span>
+      <div id="voices" class="voices" role="group" aria-labelledby="voiceLabel"></div>
+    </div>
+    <form id="customForm" class="custom" hidden>
+      <input id="customName" maxlength="24" required placeholder="e.g. Grandma 例如：奶奶" aria-label="Custom voice name 自訂聲音名稱">
+      <button type="submit" class="small primary">Add <span lang="zh-Hant">新增</span></button>
+      <button type="button" id="customCancel" class="small">Cancel <span lang="zh-Hant">取消</span></button>
+    </form>
+  </section>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+
+  <div class="modebar">
+    <div class="modes" role="group" aria-label="Mode 模式">
+      <button id="recordMode" type="button" aria-pressed="true">🎙 Record <span lang="zh-Hant">錄音</span></button>
+      <button id="playMode" type="button" aria-pressed="false">▶ Play <span lang="zh-Hant">播放</span></button>
+    </div>
+    <p id="progress" class="progress"></p>
+  </div>
+
+  <section id="workspace" class="workspace" aria-busy="true">
+    <div class="spread" id="spread">
+      <div class="picture"><img id="pageImage" alt=""><span id="pageCount" class="counter"></span></div>
+      <div class="script">
+        <p id="bookTitle" class="booktitle"></p>
+        <p id="pageText" class="pagetext" lang="en">Loading…</p>
+        <p id="pageState" class="pagestate"></p>
+
+        <div id="recordPanel">
+          <div class="meterbox">
+            <div class="meterlabel"><span id="meterState">Microphone <span lang="zh-Hant">麥克風</span></span><span id="timer">0:00</span></div>
+            <div class="meter" id="meter" role="meter" aria-label="Microphone level 麥克風音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="meterFill"></div></div>
+          </div>
+          <div class="recordControls">
+            <button id="recordBtn" type="button" class="record"><span aria-hidden="true">●</span> <span id="recordLabel"></span></button>
+            <button id="stopBtn" type="button" disabled>■ Stop <span lang="zh-Hant">停止</span></button>
+            <button id="previewBtn" type="button" disabled>▶ Play recording <span lang="zh-Hant">試聽錄音</span></button>
+          </div>
+          <div class="secondary">
+            <button id="listenOriginal" type="button" class="link">Listen to site narration <span lang="zh-Hant">聽聽網站朗讀</span></button>
+            <button id="deleteBtn" type="button" class="link danger" disabled>Delete recording <span lang="zh-Hant">刪除錄音</span></button>
+          </div>
+          <p class="hint">Silence at the beginning and end is trimmed automatically.<br><span lang="zh-Hant">系統會自動修剪錄音開頭和結尾的靜音。</span></p>
+        </div>
+
+        <div id="playPanel" hidden>
+          <div class="playControls">
+            <button id="playBtn" type="button" class="primary big">▶ Play from the beginning <span lang="zh-Hant">從頭播放</span></button>
+            <button id="replayBtn" type="button">🔁 Replay this page <span lang="zh-Hant">重播這頁</span></button>
+          </div>
+          <label class="fallback">For unrecorded pages <span lang="zh-Hant">尚未錄音的頁面</span>
+            <select id="fallbackSelect"></select>
+          </label>
+          <p class="hint">Pages turn automatically after each reading.<br><span lang="zh-Hant">每頁朗讀完會自動翻頁。</span></p>
+        </div>
+      </div>
+    </div>
+    <div class="navigation">
+      <button id="prevBtn" type="button">← Previous <span lang="zh-Hant">上一頁</span></button>
+      <div id="pages" class="pages" role="group" aria-label="Pages 頁面"></div>
+      <button id="nextBtn" type="button">Next <span lang="zh-Hant">下一頁</span> →</button>
+    </div>
+  </section>
+
+  <details class="backup">
+    <summary>Export / Import recordings <span lang="zh-Hant">匯出／匯入錄音</span></summary>
+    <p>Download this voice's recordings for this book to keep a backup or move them to another device. Importing adds the file's pages and replaces recordings on the same pages.<br><span lang="zh-Hant">下載這個聲音在此書的錄音，可備份或移到另一台裝置。匯入時會加入檔案中的頁面，並取代相同頁面的錄音。</span></p>
+    <div class="backupActions">
+      <button id="exportBtn" type="button">↓ Export this voice <span lang="zh-Hant">匯出這個聲音</span></button>
+      <button id="importBtn" type="button">↑ Import a file <span lang="zh-Hant">匯入檔案</span></button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p class="hint">Clearing browser data deletes these recordings. Vercel and GitHub Pages are separate websites, so recordings do not sync between them.<br><span lang="zh-Hant">清除瀏覽器資料會刪除這些錄音。不同的網站網址之間不會同步錄音。</span></p>
+  </details>
+  <noscript><p>Turn on JavaScript to record a story. <span lang="zh-Hant">請開啟 JavaScript 來錄製故事。</span></p></noscript>
+</main>
+<script src="../../books.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
