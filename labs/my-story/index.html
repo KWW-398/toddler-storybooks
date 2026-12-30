@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Story Maker · 我的小故事 (Labs)</title>
+<link rel="icon" href="../../favicon.png">
+<meta name="theme-color" content="#fff8e8">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="../../" aria-label="Bookshelf · 回書架">🏠</a>
+  <h1>My Story Maker <small lang="zh-Hant">我的小故事</small> <span class="tag">Labs</span></h1>
+  <button id="storiesBtn" class="ghost" type="button">📚 My stories <span lang="zh-Hant">我的故事</span></button>
+</header>
+
+<main>
+  <!-- Parent form -->
+  <section id="formView" class="panel">
+    <p class="lead">Tell us a few things about today, and we'll make a short story just for the child.<br>
+      <span lang="zh-Hant">填幾個今天的小事物，我們就為小朋友做一本專屬的小故事。</span></p>
+    <form id="storyForm" autocomplete="off">
+      <div class="field">
+        <label for="toy">Favorite toy or animal <span lang="zh-Hant">最喜歡的玩具或動物</span></label>
+        <input id="toy" name="toy" maxlength="30" placeholder="teddy bear, car, 小兔子…" required>
+        <div class="chips" data-for="toy"></div>
+      </div>
+      <div class="field">
+        <label for="place">A place you went today <span lang="zh-Hant">今天去的地方</span></label>
+        <input id="place" name="place" maxlength="30" placeholder="park, beach, 動物園…" required>
+        <div class="chips" data-for="place"></div>
+      </div>
+      <div class="field">
+        <label for="word">A word the child is learning <span lang="zh-Hant">小朋友正在學的單字</span></label>
+        <input id="word" name="word" maxlength="24" placeholder="red, jump, 蘋果…" required>
+        <div class="chips" data-for="word"></div>
+      </div>
+      <div class="field">
+        <label for="nickname">Nickname <span class="opt">optional · 可不填</span> <span lang="zh-Hant">暱稱</span></label>
+        <input id="nickname" name="nickname" maxlength="16" placeholder="Leave blank to say “Friend” · 空白就叫 Friend">
+        <p class="hint">Optional. If you leave it blank, the story says “Friend” (小朋友). A nickname stays only in this browser and is never sent anywhere.<br>
+          <span lang="zh-Hant">可不填。空白時故事會稱呼「Friend」（小朋友）。暱稱只會留在這個瀏覽器裡，不會傳到任何地方。</span></p>
+      </div>
+      <p id="formError" class="error" role="alert" hidden></p>
+      <button class="big" type="submit">✨ Make my story <span lang="zh-Hant">做故事</span></button>
+    </form>
+
+    <section id="savedMini" class="saved" hidden>
+      <h2>📚 My stories <span lang="zh-Hant">我的故事</span></h2>
+      <ul id="savedList" class="saved-list"></ul>
+    </section>
+
+    <details class="privacy">
+      <summary>Privacy note for parents · <span lang="zh-Hant">給家長的隱私說明</span></summary>
+      <p>This prototype makes the story <strong>inside your browser</strong> from story templates. What you type (toy, place, word, nickname) is <strong>not sent to any server</strong>. Saved stories are kept only in this browser's storage on this device, and you can delete them anytime from “My stories”. Pictures are drawn on the page, and narration uses your device's built-in voice.</p>
+      <p lang="zh-Hant">這個原型在<strong>您的瀏覽器裡</strong>用故事模板產生故事。您輸入的內容（玩具、地點、單字、暱稱）<strong>不會傳到任何伺服器</strong>。儲存的故事只留在這台裝置的這個瀏覽器裡，隨時可以在「我的故事」刪除。圖片在頁面上直接畫出，朗讀使用裝置內建的語音。</p>
+    </details>
+  </section>
+
+  <!-- Reader -->
+  <section id="readerView" class="reader" hidden>
+    <div class="reader-bar">
+      <button id="backBtn" class="ghost" type="button">← Make another <span lang="zh-Hant">再做一本</span></button>
+      <div id="storyTitle" class="story-title"></div>
+      <button id="anotherBtn" class="ghost" type="button" title="Same things, a different story">🔀 New version <span lang="zh-Hant">換個故事</span></button>
+    </div>
+    <div class="stage">
+      <button id="prev" class="arrow" type="button" aria-label="Previous page · 上一頁">◀</button>
+      <div id="frame" class="frame">
+        <svg id="scene" role="img" aria-label="Story picture"></svg>
+        <div class="text">
+          <p id="en" class="en" lang="en"></p>
+          <p id="zh" class="zh" lang="zh-Hant"></p>
+        </div>
+      </div>
+      <button id="next" class="arrow" type="button" aria-label="Next page · 下一頁">▶</button>
+    </div>
+    <div class="controls">
+      <button id="readBtn" type="button">🔊 Read <span lang="zh-Hant">讀</span></button>
+      <button id="autoBtn" type="button" aria-pressed="false">▶️ Read to me <span lang="zh-Hant">自動讀</span></button>
+      <button id="zhBtn" type="button" aria-pressed="true">中文</button>
+      <div id="dots" class="dots" aria-hidden="true"></div>
+    </div>
+    <p id="speechNote" class="hint center" hidden>This browser has no built-in voice, so the story is shown as text. · <span lang="zh-Hant">這個瀏覽器沒有內建語音，故事只顯示文字。</span></p>
+  </section>
+</main>
+
+<script src="../../shared/analytics-config.js?v=1"></script>
+<script src="../../shared/analytics.js?v=1"></script>
+<script src="stories.js?v=1"></script>
+<script src="scenes.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
