@@ -1,6 +1,6 @@
 // Data for this book. Paths are relative to this folder.
 // "verbs" turns on the phrase commands and the phrase buttons in the shared reader (same mechanism as What Can Momo Do?).
-// Phrases come from the Robocar Poli theme song. Each phrase page plays a short video.
+// Each phrase page plays a short video.
 // Voice choice: "Grok Imagine voice" (default, the video's own English voice), Mama, Papa (edge-tts recordings).
 window.BOOK = {
   id: "rescue-team-words",

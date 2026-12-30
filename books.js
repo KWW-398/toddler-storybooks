@@ -1,7 +1,7 @@
 // The first title in each collection provides its cover. New books need a matching shelf ID.
 window.STORY_COLLECTIONS = [
   { id: "miss-sunny", title: "Miss Sunny", titleZh: "Sunny 老師" },
-  { id: "poli-vocabulary", title: "Robocar Poli Theme Song Vocabulary", titleZh: "波力主題曲單字" },
+  { id: "poli-vocabulary", title: "Friends & Helpers", titleZh: "好朋友與小幫手" },
   { id: "talk-together", title: "Talk Together", titleZh: "一起說英語" },
   { id: "everyday-english", title: "Everyday English", titleZh: "生活英語" },
   { id: "explore", title: "Explore & Discover", titleZh: "探索世界" }
