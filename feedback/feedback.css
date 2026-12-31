@@ -1,0 +1,106 @@
+:root {
+  color-scheme: light;
+  --green:#07654f;
+  --ink:#503427;
+  --edge:#e8d9bf;
+  --muted:#715d50;
+  color:var(--ink);
+  background:#fff8e8;
+  font:17px/1.48 "Avenir Next", "Trebuchet MS", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body,h1,h2,h3,p { margin:0 }
+body { background:radial-gradient(ellipse at top, #fffefa,transparent 80%); min-height:100svh }
+main { width:min(100%, 800px); margin:auto; padding:16px max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left)) }
+a,button { cursor:pointer; touch-action:manipulation; font-weight:700; color:var(--green); text-underline-offset:3px }
+button,input { font:inherit; color:inherit; border:1px solid #c5b396; background:#fff; border-radius:12px; padding:10px 16px; min-height:46px }
+button { font-weight:700 }
+button:active { transform:translateY(1px) }
+button:disabled { opacity:.55; cursor:default }
+button.primary { background:var(--green); color:white; border-color:var(--green); box-shadow:0 3px 0 #003b2d }
+.link { background:transparent; border:none; padding:5px 0; color:var(--green); font-size:.9rem; text-decoration:underline }
+.danger { color:#a43426 }
+:focus-visible { outline:3px solid #1683bb; outline-offset:3px }
+nav,header,.row,.bar,.consent { display:flex; align-items:center; gap:16px }
+nav { font-size:.88rem; flex-wrap:wrap; min-height:44px }
+nav a:first-child,.row h2,.row h3 { margin-right:auto }
+header { gap:24px; margin:clamp(22px,5vh,56px) 0 28px }
+.illustration { width:108px; flex:none }
+.eyebrow { color:var(--green); font-weight:800; font-size:.8rem; text-transform:uppercase; letter-spacing:.12em }
+h1,h2,h3 { line-height:1.18; text-wrap:balance }
+h1 { font-size:clamp(2rem,6vw,3rem); letter-spacing:-.045em; margin:4px 0 8px }
+h2 { font-size:1.36rem; letter-spacing:-.02em }
+h3 { font-size:1.08rem }
+h2 small { font-size:.73em; font-weight:500 }
+.panel { padding:clamp(18px,4vw,32px); background:#fffefa; border:1px solid var(--edge); border-radius:24px; box-shadow:0 4px #f2e6cf,0 12px 24px #613a1710; margin-bottom:30px }
+.panel>*+*,#totals { margin-top:12px }
+.row { flex-wrap:wrap; gap:10px 16px }
+form .row { margin-top:6px }
+#secret { flex:auto; min-width:0; width:50% }
+label { font-weight:700; cursor:pointer }
+input[type=checkbox] { margin:0; padding:0; min-height:0; width:21px; height:21px; accent-color:var(--green); vertical-align:middle; flex:none }
+.consent { align-items:flex-start; margin:22px 0 18px; gap:12px }
+.consent input { margin-top:3px }
+.hint,small,aside { color:var(--muted); font-size:.9rem; font-weight:400 }
+#tip { flex:1 1 210px }
+aside { margin:24px 0; padding:0 4px }
+aside a { display:block; margin-top:8px }
+#driveNote { color:#134a40; background:#e4f4eb; border:1px solid #afdbcb; padding:14px 18px; border-radius:16px }
+#driveNote p { margin-top:5px }
+#driveProgress:not(:empty) { font-weight:700 }
+#driveProgress[data-error] { color:#922f20 }
+#copyNotice { font-weight:700 }
+#status:not(:empty) { margin-bottom:18px; padding:12px 16px; background:#ffebbb; border-radius:12px }
+#status[data-error] { background:#ffe5d9; color:#922f20 }
+audio { width:100%; display:block }
+.downloads { font-size:.92rem; margin-bottom:4px }
+#review .row:has(h3) { margin-top:26px; font-size:.88rem }
+#timeline { list-style:none; padding:0; max-height:44vh; overflow:auto; margin-bottom:0 }
+#timeline button,#sessions button { width:100%; display:flex; align-items:center; gap:12px; text-align:left; background:none; border:none; border-top:1px solid var(--edge); border-radius:0; padding:10px 5px; font-size:.95rem }
+#timeline time { font-variant-numeric:tabular-nums; color:var(--green); font-size:.88rem; white-space:nowrap }
+#timeline .idea { background:#fff0bd }
+#timeline button[aria-current] { box-shadow:inset 4px 0 var(--green); padding-left:11px; background:#e0f2e8 }
+#timeline button:hover,#sessions button:hover { background:#e3f2e8 }
+#timeline button:focus-visible { outline-offset:-3px }
+#sessions { margin:16px 0 4px }
+#sessions button { justify-content:space-between; flex-wrap:wrap; gap:6px }
+#sessions button[aria-current] { color:var(--green); background:#e3f2e8 }
+#patterns { margin:16px 0; padding:12px; border-radius:12px; background:#fffefa; border:1px solid var(--edge) }
+summary { color:var(--green); font-weight:700; cursor:pointer }
+table { border-collapse:collapse; width:100%; margin:10px 0; text-align:right; font-variant-numeric:tabular-nums; font-size:.92rem }
+th,td { padding:6px 4px; border-bottom:1px solid var(--edge) }
+th:first-child,td:first-child { text-align:left; overflow-wrap:anywhere }
+#exportStatus:not(:empty) { padding:12px 0; color:var(--green); font-weight:700 }
+#live { position:fixed; inset:0; display:flex; flex-direction:column; background:#fff8e8 }
+.bar { background:#fffdf6; box-shadow:0 1px 4px #5d290525; z-index:1; padding:max(5px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 5px max(12px,env(safe-area-inset-left)); font-size:16px; gap:10px }
+.bar strong { color:#9d2825; margin-right:auto; font-variant-numeric:tabular-nums }
+.dot { display:inline-block; border-radius:50%; background:#c7332f; width:11px; height:11px; margin-right:7px; box-shadow:0 0 0 3px #ffdcd7 }
+.bar button { border:none; padding:6px 14px; min-height:40px; white-space:nowrap; border-radius:999px }
+#mark { background:#ffebac; color:#654011 }
+#stop { background:#ae3028;color:white }
+#readerHost { flex:1; min-height:0 }
+iframe { display:block; border:none; width:100%; height:100% }
+@media(max-width:570px) {
+  :root { font-size:16px }
+  .illustration { width:60px }
+  header { display:block; margin:18px 0 }
+  .illustration { float:right; margin-left:6px }
+  .eyebrow { font-size:.68rem }
+  nav { gap:5px 10px }
+  nav span { display:none }
+  #secret,form button,#start { width:100% }
+  .recLabel span { display:none }
+  table { font-size:.78rem }
+  th,td { padding:6px 3px }
+  .bar { gap:6px; font-size:14px }
+  .bar button { padding:5px 9px }
+}
+@media(max-width:340px) {
+  .recLabel { display:none }
+  #patterns { padding:6px }
+}
+@media(max-height:450px) {
+  .bar { padding-top:max(2px,env(safe-area-inset-top)); padding-bottom:2px }
+  .bar button { min-height:36px; padding-block:3px }
+}

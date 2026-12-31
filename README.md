@@ -8,6 +8,20 @@ Plain HTML, CSS and JavaScript, no build step.
 - Each book has its own `book.js` that sets `window.BOOK`. Each page can carry `text`, the English words spoken on that page; the Always-listening mode uses it so the narration itself doesn't trigger a command.
 - Two voice modes: **Voice** listens only after each page finishes reading; **Always listening 一直聽** listens all the time and acts on interim results, interrupting the narration. Add `?debug=1` to a book URL to see what the recognizer heard.
 
+## Parent feedback
+
+Open **Parent feedback** under the collections or visit [feedback/](feedback/). Create a passphrase on a private device. Unlocking alone never starts the microphone. Confirm that you have permission from everyone present, then choose **Start recording** for each session. This opens the bookshelf under a recording bar. Speak as you read and tap **Mark idea** to flag a moment. The voice command buttons control recognition independently.
+
+Select **Stop** and wait for the save message before leaving. Hiding the tab or losing the microphone ends the session. A browser crash, sudden close or device shutdown can lose unsaved audio. Use the timeline to hear a few seconds before an action. Compare time, backward turns, replay taps and ideas under **Usage by story**. Download one recording and its matching JSON or choose **Export all** for a ZIP. Event offsets are in milliseconds from recording start. The files are unencrypted and may contain children's voices. Keep them out of source control.
+
+Recordings and timelines are encrypted in IndexedDB for the current browser and site origin. The library does not sync between devices or between GitHub Pages and Vercel. It removes sessions over 30 days old when opened. The passphrase cannot be recovered. Lock after review. Resetting the passphrase erases the library.
+
+The private Windows reader can also save an audio file and a JSON timeline to a personal OneDrive folder. This mode requires the separate local server, which supplies a write token at runtime. Only that version shows **OneDrive auto-save is on**. Existing uncopied sessions are copied after unlocking. An interrupted copy retries at the next unlock. A receipt prevents repeated copies. Wait for the save message before closing. OneDrive syncs the folder separately. Folder copies can be opened without a passphrase and must be deleted separately. The static site cannot write to this folder.
+
+The recorder uses the microphone and mixes in supported built-in narration where possible. Device speech synthesis and unsupported media may only be heard through the microphone. There is no system audio capture. All 22 shelf titles work inside the recorder. Camera and third-party player prototypes stay outside it. The recorder omits PostHog and uses a limited local timeline instead. The browser may still use an online speech service for voice commands.
+
+For browser checks, make Playwright available to Node and run `node feedback/session.check.cjs` and `node feedback/store.check.cjs`. Set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. Both checks use local routes and synthetic data.
+
 ## Using a book
 
 Tap **▶ Start 開始** to open a page-turning story with **Always listening 一直聽**. Allow microphone access if prompted. Your browser may process speech online. Choose **No mic 不開麥克風** to start without voice control. Browsers without speech recognition offer a single Start button.
@@ -53,7 +67,7 @@ The three "Talk together" shelf entries use the companion reader under `assets/t
 * Choose **Start with voice** and grant mic permission, or **Read & tap** to use just the buttons. The speaker toggles narration. The mic is opt-in and pauses while the characters speak.
 * Wait for **Listening** before answering. Say **“again”** to repeat the scene or **“home”** to return to the bookshelf. You can also say one option, a short English phrase, “replay”, “go back”, “start over” or “mic off”. The current page stays put after silence or a missed choice. Use the choices at any time. With voice on, the last scene listens for commands for up to 15 seconds after the final line, then turns the mic off.
 * Duck is a part for the grown-up. The storyteller describes the scene aloud and the grown-up can read the displayed Duck lines. Bear and Little Rabbit have recorded dialogue. The info button shows a tip for the current turn and an optional manual microphone pause for Duck’s lines.
-* The browser supplies speech recognition and may use an online service. These pages do not store speech, send it to an application backend or keep a transcript. Where recognition is unavailable the buttons still work. Use HTTPS or localhost for testing.
+* The browser supplies speech recognition and may use an online service. Outside Parent feedback, full analytics may send recognized text to PostHog as described in the [privacy notice](privacy/). Where recognition is unavailable the buttons still work. Use HTTPS or localhost for testing.
 
 Story data and branch targets are in `stories.js`. Original vector art is in `cast.js`, `scenes.js` and `rest.js`. The captions and audio file map are in `recordings.js`. To check reply matching and walk all branches, run `node assets/talk/matcher.test.cjs` from the project root. Use `python3 -m http.server 8765` and open http://localhost:8765/ to test audio playback in a browser.
 

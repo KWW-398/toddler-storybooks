@@ -170,6 +170,7 @@
       stopWA();
       var src = actx.createBufferSource();
       src.buffer = buf; src.connect(actx.destination);
+      try { window.__feedbackNarration?.(src, url); } catch (_) {}
       src.onended = function () { if (waSource === src) waSource = null; dbg('audio: ended (WebAudio)'); audioFinished(token); };
       waSource = src;
       src.start(0);

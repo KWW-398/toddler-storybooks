@@ -224,6 +224,7 @@ function storySpeech({report, reply, voiceChanged, question}) {
         if (current!==playing) return;
         const src=current.source=ctx.createBufferSource();
         src.buffer=buf; src.connect(ctx.destination);
+        try { window.__feedbackNarration?.(src, soundURL(file)); } catch (_) {}
         src.onended=()=>done(true);src.start();
       });
     }).catch(fallback);

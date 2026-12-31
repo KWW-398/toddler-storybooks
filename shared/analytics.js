@@ -653,7 +653,76 @@
     };
   }
 
+  // The parent recorder has its own local timeline. Select this path before
+  // creating the SDK, attaching listeners, or reading analytics preferences.
+  function feedbackUsage(parent) {
+    var current = 0, completed = false;
+    // Select individual, strictly typed fields. Never forward the payload,
+    // which may contain speech alternatives, lesson text or typed answers.
+    var fields = {
+      shelf_view: [],
+      page_turn: ['from_page', 'to_page', 'direction', 'method'],
+      narration_choice: ['voice'],
+      retry_attempt: ['try', 'passed'],
+      parent_override: ['try', 'action', 'method'],
+      episode_step: ['step', 'kind', 'action', 'method'],
+      mic_error: ['error'],
+      settings_change: ['key', 'value']
+    };
+    function emit(event, details) {
+      try { parent.__storyFeedback(event, details); return true; }
+      catch (_) { return false; } // A closing recorder must not interrupt reading.
+    }
+    function track(event, props) {
+      try {
+        if (typeof event !== 'string' || !own(fields, event)) return false;
+        var out = {}, keys = fields[event];
+        for (var i = 0; i < keys.length; i++) {
+          var key = keys[i], rule = SCHEMA[event][key], value = props[key];
+          if (rule[0](value)) out[key] = value;
+          else if (rule[1]) return false;
+        }
+        if (event === 'settings_change' && !SETTINGS[out.key](out.value)) return false;
+        return emit(event, out);
+      } catch (_) { return false; }
+    }
+    function open() { current = 0; completed = false; return true; }
+    function complete() {
+      if (!current || completed) return false;
+      completed = true;
+      return emit('story_complete', { page: current });
+    }
+    function noop() { return false; }
+    return {
+      track: track, open: open, complete: complete,
+      page: function (number, format, isEnd) {
+        if (!page(number)) return false;
+        if (current !== number) {
+          current = number;
+          emit('page_view', { page: number });
+        }
+        if (isEnd) complete();
+        return true;
+      },
+      close: function () {
+        if (current) emit('story_exit', { page: current });
+        open();
+      },
+      micError: function (error) { return track('mic_error', { error: error }); },
+      fullEnabled: noop, recognition: noop, video: noop
+    };
+  }
+
   function create(win, config, auto) {
+    try {
+      // Access to a custom window property requires a same-origin parent.
+      if (win.parent && win.parent !== win && typeof win.parent.__storyFeedback === 'function') {
+        // These scripts are deferred. Register controls before images finish
+        // loading, without letting any recorder failure enable remote analytics.
+        try { win.parent.__storyFeedbackReady?.(win); } catch (_) {}
+        return feedbackUsage(win.parent);
+      }
+    } catch (_) { /* Cross-origin embeds keep the ordinary site behavior. */ }
     config = config || {};
     var doc = win.document;
     var adapters = { posthog: posthogAdapter(win) };

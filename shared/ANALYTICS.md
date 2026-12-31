@@ -1,5 +1,11 @@
 # Usage analytics
 
+## Parent feedback exception
+
+`feedback/` loads no analytics scripts. The shared analytics entry point detects its same-origin reader frame before initializing any adapter. The frame forwards only selected, validated navigation, settings and practice signals to the local recorder. There is no PostHog capture, replay, speech text forwarding or change to analytics preferences in this mode. The parent recorder keeps time, fixed control labels and catalog titles alongside locally recorded audio. Keep new controls on an explicit allowlist in `feedback/usage.js`. Never forward whole reader payloads or user-entered content. Verify with `node --test shared/feedback-usage.test.cjs` and the browser checks in the README.
+
+## Regular browsing
+
 Set `level` in `shared/analytics-config.js` and reload. This static site needs no build. Use only the public project key. A blank key, `off`, the parent switch at `/privacy/`, Do Not Track or Global Privacy Control prevents SDK loading. Opting out also stops active capture. An invalid level disables collection.
 
 ## Basic events

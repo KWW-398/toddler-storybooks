@@ -15,14 +15,34 @@ input{width:22px;height:22px;margin-top:3px;flex:none}
 #status{margin:10px 0 0;font-size:.95rem}
 </style>
 <script defer src="../shared/analytics-config.js?v=an3"></script>
-<script defer src="../shared/analytics.js?v=momo-run2"></script>
+<script defer src="../shared/analytics.js?v=feedback1"></script>
 </head>
 <body>
 <main>
 <p><a href="../">← Back to bookshelf · 回書架</a></p>
 <h1>Privacy for parents <small lang="zh-Hant" style="font-size:1rem;font-weight:400">家長隱私說明</small></h1>
-<p>We use <strong>PostHog in the United States</strong> to understand what families try, where a story stops and when the listener misses a word. The data is pseudonymous. PostHog uses a random browser ID to connect visits. We do not link it to an account.</p>
-<p lang="zh-Hant">我們使用位於美國的 <strong>PostHog</strong>，了解家庭使用哪些功能、故事停在哪一頁，以及語音辨識何時沒聽懂。系統透過隨機的瀏覽器代碼連結多次造訪紀錄，不會連結個人帳號。</p>
+<p><a href="#analytics">Analytics settings · 分析設定</a> &nbsp; <a href="#feedback">Recording · 回饋錄音</a></p>
+<section id="feedback">
+<h2>Optional parent recordings · <span lang="zh-Hant">家長自選錄音</span></h2>
+<p><strong>Feedback recording is off by default.</strong> A parent or guardian can open <a href="../feedback/">Parent feedback</a>, confirm permission from everyone nearby and choose Start recording for that session. You can read normally without doing this.</p>
+<p lang="zh-Hant"><strong>回饋錄音預設關閉。</strong>家長或監護人可開啟「<a href="../feedback/">家長使用回饋</a>」，確認已取得在場所有人的許可，再按「開始錄音」。每次都要另外啟動，不錄音也能正常閱讀。</p>
+<p>The microphone can pick up children, adults and background conversations. We include supported story audio and a timed list of actions such as book choices, taps, page turns, retries, settings and ideas you mark. You can review these together to find confusing moments and use your comments to improve Storybooks. The timeline excludes transcripts, form text, photos and video.</p>
+<p lang="zh-Hant">麥克風可能收錄孩子、成人與背景談話聲。錄音也可能包含裝置支援的故事原聲。我們會依時間記下選書、點擊、翻頁、重試、設定和您標記的想法，方便您回顧使用困難，利用意見改善產品。操作紀錄不包含逐字稿、表單文字、照片或影片。</p>
+<p>A recording bar stays visible as you move between books. Turning off voice commands does not stop this recording. Tap <strong>Stop</strong> and wait for confirmation before leaving. Hiding the page also stops recording. Closing it immediately can lose unsaved audio. Browser speech recognition may still process speech online.</p>
+<p lang="zh-Hant">切換故事時會持續顯示錄音列。關閉語音指令不會結束回饋錄音。請按「停止」並等待儲存確認後再離開。隱藏網頁也會停止錄音，直接關閉可能遺失未儲存的內容。瀏覽器的語音辨識仍可能在線上處理語音。</p>
+<p><strong>Browser library.</strong> The recorder and the pages inside it skip PostHog. Audio and timeline contents are encrypted with your passphrase in this browser on this site address. Random session IDs, start times and folder copy status are stored separately. Lock the library on shared devices. We cannot recover a lost passphrase. Browser copies older than 30 days are removed the next time you open Parent feedback. You can delete a session, erase the library or clear site data sooner.</p>
+<p lang="zh-Hant"><strong>瀏覽器資料庫。</strong>錄音頁面及其中開啟的網頁都停用 PostHog。錄音和操作紀錄會用您的通行密語加密，儲存在同一瀏覽器和網址下，隨機代碼、開始時間與另存狀態分開儲存。共用裝置請記得鎖定。密語無法找回。下次開啟家長使用回饋時，系統會刪除瀏覽器中超過 30 天的紀錄。您也可以提前刪除單次紀錄、清空資料庫或清除網站資料。</p>
+<p><strong>OneDrive copies on a configured Windows computer.</strong> When the page says “OneDrive auto-save is on,” unlocking also copies earlier recordings that have not yet been saved to the folder. Each new session saves its audio and timeline to the computer owner’s personal OneDrive folder for product analysis. The OneDrive app syncs them to Microsoft. A failed copy can be retried on the next unlock while the browser copy is available. Other versions of the recorder do not automatically send files to OneDrive.</p>
+<p lang="zh-Hant"><strong>已設定的 Windows 電腦上的 OneDrive 副本。</strong>當頁面顯示「自動儲存至 OneDrive」時，解鎖會將過去未另存的錄音複製到資料夾。每次新錄音結束後，系統會將音檔與操作紀錄存入電腦擁有者的個人 OneDrive 資料夾，供產品分析。OneDrive 應用程式會將檔案同步至 Microsoft 雲端。若另存失敗，只要瀏覽器中還有副本，下次解鎖就會再試。其他版本不會自動傳送檔案至 OneDrive。</p>
+<p><strong>Folder access and deletion.</strong> Anyone with access to the folder can open these files without the browser passphrase. The owner can ask an assistant such as Codex to analyze them. The recorder does not automatically submit them to an AI service. Keep the folder private. Copies remain in OneDrive until you delete them there, even if you lock or erase the browser library or its 30-day limit passes.</p>
+<p lang="zh-Hant"><strong>資料夾權限與刪除。</strong>有資料夾存取權的人不需瀏覽器密語即可開啟檔案。擁有者可請 Codex 等助理分析資料，錄音功能不會自動將檔案傳給人工智慧服務。請將資料夾設為私人。鎖定或清除瀏覽器資料庫、或超過 30 天都不會移除 OneDrive 副本，請另行在 OneDrive 刪除。</p>
+<p>Downloads are unencrypted. Deleting a session here does not delete downloaded copies. If you choose to share an export for product analysis, check it first and get permission from the people recorded. The recipient will have a separate copy.</p>
+<p lang="zh-Hant">下載的檔案未加密，在此刪除紀錄不會刪除下載的副本。如要分享檔案供產品分析，請先檢查內容並取得被錄音者的許可。接收者將另有一份副本。</p>
+</section>
+
+<h2 id="analytics">Regular site analytics · <span lang="zh-Hant">一般使用分析</span></h2>
+<p>Outside Parent feedback, we use <strong>PostHog in the United States</strong> to understand what families try, where a story stops and when the listener misses a word. The data is pseudonymous. PostHog uses a random browser ID to connect visits. We do not link it to an account.</p>
+<p lang="zh-Hant">在家長使用回饋以外的頁面，我們使用位於美國的 <strong>PostHog</strong>，了解家庭使用哪些功能、故事停在哪一頁，以及語音辨識何時沒聽懂。系統透過隨機的瀏覽器代碼連結多次造訪紀錄，不會連結個人帳號。</p>
 
 <div class="choice ph-no-capture">
 <label><input type="checkbox" id="optOut"> <span>Turn off usage analytics and replay in this browser<br><span lang="zh-Hant" style="font-weight:400">在這個瀏覽器中關閉使用分析和操作重播</span></span></label>
@@ -32,8 +52,8 @@ input{width:22px;height:22px;margin-top:3px;flex:none}
 <p lang="zh-Hant">關閉後會停止傳送新的分析資料，並清除此瀏覽器中的分析代碼。設定只適用於這個瀏覽器和網址，不會刪除先前的紀錄，也不會影響故事功能。若瀏覽器已開啟「不要追蹤」或「全球隱私控制」，我們也會停止分析。</p>
 
 <h2>What gets sent · <span lang="zh-Hant">傳送哪些資料</span></h2>
-<p>Basic analytics cover every page, including this one. They include visible time, story progress, how pages turn, the narration voice, completion and where reading stopped.</p>
-<p lang="zh-Hant">基本分析涵蓋所有頁面，包括本頁。資料包括頁面顯示時間、閱讀進度、翻頁方式、旁白選擇、是否讀完及停止的位置。</p>
+<p>Basic analytics cover regular pages, including this one when opened outside the recorder. They include visible time, story progress, how pages turn, the narration voice, completion and where reading stopped.</p>
+<p lang="zh-Hant">基本分析涵蓋一般頁面，包括在錄音模式以外開啟的本頁。資料包括頁面顯示時間、閱讀進度、翻頁方式、旁白選擇、是否讀完及停止的位置。</p>
 <p>Full mode also sends the following details.</p>
 <p lang="zh-Hant">完整模式還會傳送下列資料。</p>
 <ul>
@@ -48,8 +68,8 @@ input{width:22px;height:22px;margin-top:3px;flex:none}
 <p lang="zh-Hant">完整模式會記錄點擊，也可能重現網頁版面、捲動及操作過程。文字和輸入值會遮蔽。表單欄位、相機預覽、圖片、影音、嵌入式播放器和繪圖畫布不會出現在重播中。我們也關閉了主控台紀錄與網路內容擷取。</p>
 
 <h2>Audio, video and identity · <span lang="zh-Hant">影音與身分資料</span></h2>
-<p><strong>Analytics and replay never record or upload audio, camera video or pictures.</strong> My Voice records narration only when a parent asks and saves it locally. Separate from analytics, your browser may send speech to a speech service such as Google or Apple. Embedded videos contact their provider when started.</p>
-<p lang="zh-Hant"><strong>使用分析和操作重播都不會錄音、錄影、拍照或上傳影音及照片。</strong>「我的聲音」只在家長主動錄製旁白時錄音，並儲存在本機。語音辨識是另一項服務，瀏覽器可能把聲音傳給 Google 或 Apple 等服務商。播放嵌入式影片時，瀏覽器也會連線到影片服務商。</p>
+<p><strong>PostHog analytics and replay never record or upload audio, camera video or pictures.</strong> My Voice records narration only when a parent asks and saves it locally. Separate from analytics, your browser may send speech to a speech service such as Google or Apple. Embedded videos contact their provider when started.</p>
+<p lang="zh-Hant"><strong>PostHog 使用分析和操作重播都不會錄音、錄影、拍照或上傳影音及照片。</strong>「我的聲音」只在家長主動錄製旁白時錄音，並儲存在本機。語音辨識是另一項服務，瀏覽器可能把聲音傳給 Google 或 Apple 等服務商。播放嵌入式影片時，瀏覽器也會連線到影片服務商。</p>
 <p>We exclude names, email addresses and IP addresses from event fields and request no location enrichment. Like any internet service, PostHog receives the connection IP when your browser contacts it. Server settings control IP storage. Please keep personal information out of practice answers.</p>
 <p lang="zh-Hant">分析事件欄位不含姓名、電子郵件或 IP 位址，我們也要求停用地理位置推算。與其他網路服務相同，連線時 PostHog 仍會收到連線 IP，是否儲存取決於伺服器設定。練習時請避免說出個人資料。</p>
 <noscript><p>JavaScript is disabled. Analytics are off. · <span lang="zh-Hant">JavaScript 已停用，使用分析未啟動。</span></p></noscript>
@@ -57,6 +77,7 @@ input{width:22px;height:22px;margin-top:3px;flex:none}
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   var box = document.getElementById('optOut');
+  if (!box) return;
   var status = document.getElementById('status');
   var a = window.Analytics;
   if (!a || !a.status) { box.disabled = true; return; }
