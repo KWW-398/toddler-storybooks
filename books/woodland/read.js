@@ -148,6 +148,7 @@
     } : null;
     mic.start({
       lang:language.value,
+      pageNavigation: {count: pages.length, go: number => render(number - 1, 'voice', 'jump')},
       forgiving,
       position:'top',
       onReady: () => { ready = true; status(); },

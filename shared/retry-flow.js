@@ -954,6 +954,7 @@
     var bestOverall = { score: 0, transcript: '', via: 'none' };
     var currentTryBest = { score: 0, transcript: '', via: 'none' };
     var vadTriggeredAny = false;
+    var vadBeforeTry = false;
     var rec = null;
     var vad = null;
     var resolvePromise = null;
@@ -1389,6 +1390,24 @@
       var s = currentSettings();
       var threshold = getThresholdForTry(tryNumber, s);
       var texts = alts.map(function (a) { return typeof a === 'string' ? a : String(a && a.transcript || ''); });
+      // Navigation is a parent command, never a child's answer or a failed try.
+      var nav = params.pageNavigation;
+      if (nav && window.pageRequest) {
+        var page = window.pageRequest(texts[0], nav.count, isFinal);
+        if (page !== null) {
+          // Discard only this pending sound, retaining effort on earlier tries.
+          if (isFinal || /\bpages?\b/i.test(texts[0])) {
+            clearTimeout(vadGraceTimer); vadGraceTimer = null;
+            vadTriggeredAny = vadBeforeTry;
+            if (vad && vad.isSpeaking()) vad.setMuted(false);
+          }
+          if (page) {
+            controller.cancel();
+            nav.go(page);
+          }
+          return;
+        }
+      }
       if (typeof params.routeRecognition === 'function') {
         var route = params.routeRecognition(texts, isFinal);
         if (route && route.wait) return;
@@ -1505,17 +1524,19 @@
       }
 
       if (!listening || tryNumber !== attemptTry || settled || ending) return;
-      // On final try (threshold === 0), any real voice attempt passes immediately!
-      if (threshold === 0) {
+      // On paged stories allow the recognizer to distinguish a page request
+      // from a final-try sound before counting it as a child's answer.
+      if (threshold === 0 && !(params.pageNavigation && rec && !fatalAsr)) {
         handleMatch(currentTryBest.score, currentTryBest.transcript || '(voice attempt)', 'vad', 'voice-attempt-pass');
         return;
       }
 
-      // Otherwise give SpeechRecognition a short grace window (~900 ms) to deliver its result
-      // before escalating this voice attempt as a miss.
       clearTimeout(vadGraceTimer);
       vadGraceTimer = setTimeout(function () {
-        if (listening && !settled && !cancelled) {
+        if (!listening || settled || cancelled || tryNumber !== attemptTry) return;
+        if (threshold === 0) {
+          handleMatch(currentTryBest.score, currentTryBest.transcript || '(voice attempt)', 'vad', 'voice-attempt-pass');
+        } else {
           handleMissAndEscalate(true);
         }
       }, info.graceMs != null ? info.graceMs : 900);
@@ -1524,6 +1545,7 @@
     function beginListeningTurn() {
       if (cancelled || settled || ending || parentApproved) return;
       clearTimers();
+      vadBeforeTry = vadTriggeredAny;
       currentTryBest = { score: 0, transcript: '', via: 'none' };
       listening = true;
       if (data && data.firstListen === null) data.firstListen = Date.now();

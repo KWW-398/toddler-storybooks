@@ -36,6 +36,7 @@ async function openReader({ scripts, picture, start = 'startBtn', full = 'fullsc
     append(...nodes) {
       for (const n of nodes) { this.children.push(n); n.parentElement = this; }
     }
+    prepend(node) { this.children.unshift(node); node.parentElement = this; }
     appendChild(node) { this.append(node); }
     insertBefore(node) { this.append(node); }
     replaceChildren(...nodes) { this.children = []; this.append(...nodes); }

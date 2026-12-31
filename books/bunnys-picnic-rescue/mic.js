@@ -60,7 +60,7 @@
     if (old) release(old);
   }
 
-  function start({lang = 'en-US', onReady, onInput, onError, forgiving, showIndicator, position}) {
+  function start({lang = 'en-US', onReady, onInput, onError, forgiving, pageNavigation, showIndicator, position}) {
     stop();
     if (!supported) return onError('Voice unavailable');
     if (forgiving && window.StoryVoice) {
@@ -69,6 +69,7 @@
       const ready = () => { if (!notified && flow === mine) { notified = true; onReady(); } };
       mine = window.StoryVoice.ask({
         ...forgiving,
+        pageNavigation,
         lang,
         position,
         onReady: ready,
@@ -124,8 +125,15 @@
         s.timer = setTimeout(retry, 45000);
         onReady();
       }
-      function deliver(values) {
+      function deliver(values, final = true) {
         if (!live() || !values.length) return;
+        if (pageNavigation && window.pageRequest) {
+          const page = window.pageRequest(values[0], pageNavigation.count, final);
+          if (page !== null) {
+            if (page) pageNavigation.go(page);
+            return;
+          }
+        }
         const fresh = values.filter(v => !delivered.includes(v));
         if (!fresh.length) return;
         delivered = values;
@@ -153,7 +161,7 @@
               deliver(values);
             } else {
               partial = values.slice(0, 1);
-              s.partial = setTimeout(() => deliver(partial), 900);
+              s.partial = setTimeout(() => deliver(partial, false), 900);
             }
           }
         };

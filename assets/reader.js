@@ -515,7 +515,7 @@
     if (BRANCH) updateChoiceUI();
     setTimeout(highlightVerb, 0);
     img.src = pages[idx].image;
-    img.alt = BOOK.title + ' page ' + idx;
+    img.alt = BOOK.title + ' page ' + (idx + 1);
     prevBtn.disabled = BRANCH ? hist.length === 0 : idx === 0;
     nextBtn.disabled = BRANCH ? (nextOf(idx) < 0 && !isChoice(idx)) : idx === pages.length - 1;
     updateDots();
@@ -764,7 +764,7 @@
 
   // ---------- command matching ----------
   // Lenient, word-boundary patterns, including common mishearings.
-  var BACK_RE = /\b(?:previous(?:ly)?|previews?|privious|pervious|prev|free views|previous page|go back|goes back|come back|back|backs|bag|bags|bak|bac|buck|pack|black|before|last page|page before)\b/g;
+  var BACK_RE = /\b(?:previous(?:ly)?|previews?|privious|pervious|prev|free views|previous page|go back|goes back|come back|back|backs|bag|bags|bak|bac|buck|pack|black|before|page before)\b/g;
   var NEXT_RE = /\b(?:next|nex|neck|next page|next one|forward|forwards)\b/g;
 
   function norm(t) {
@@ -816,8 +816,15 @@
     if (b.pos >= 0 && b.pos >= n.pos) return { cmd: 'prev', word: b.word };
     return { cmd: 'next', word: n.word };
   }
-  // Only the top transcript may trigger replay or exit. Other commands can use alternatives.
-  function classifyAlts(alts) {
+  // A page request takes priority over a partial "go back" or a verb like "turn".
+  // Like Home and Again, only the top transcript may trigger it.
+  var pageNavigation = {
+    count: pages.length,
+    go: function (number) { handleCommand('page:' + number); }
+  };
+  function classifyAlts(alts, final = true) {
+    var page = window.pageRequest && window.pageRequest(alts[0], pages.length, final);
+    if (page != null) return page ? { cmd: 'page:' + page, word: alts[0], alt: 0 } : null;
     for (var i = 0; i < alts.length; i++) {
       var c = classifyOne(alts[i]);
       if (i && c && (c.cmd === 'again' || c.cmd === 'home')) continue;
@@ -838,6 +845,7 @@
       return !!v && (v.page === idx || textHasVerb(txt, v));
     }
     var s = norm(txt);
+    if (cmd.indexOf('page:') === 0) return /\bpage\b/.test(s);
     if (cmd === 'home' || cmd === 'again') return s.indexOf(' ' + cmd + ' ') >= 0;
     return lastMatch(cmd === 'prev' ? BACK_RE : NEXT_RE, s).pos >= 0;
   }
@@ -945,14 +953,14 @@
         var n = Math.min(r.length || 1, 3);
         for (var j = 0; j < n; j++) { if (r[j] && r[j].transcript) alts.push(r[j].transcript); }
         if (!alts.length) continue;
-        var c = classifyAlts(alts);
+        var c = classifyAlts(alts, r.isFinal);
         var heard = '"' + alts.join('" | "') + '"' + (r.isFinal ? ' (final)' : ' (interim)');
         if (!c) {
           dbg('heard ' + heard + ' -> no command');
           if (i === utt.index && r.isFinal) utt.final = true;
           continue;
         }
-        var control = c.cmd === 'again' || c.cmd === 'home';
+        var control = c.cmd === 'again' || c.cmd === 'home' || c.cmd.indexOf('page:') === 0;
         if (control && !r.isFinal) continue;  // wait for the whole utterance
         if (!isNewForUtterance(i, r, alts[0])) { dbg('heard ' + heard + ' -> ' + c.cmd + ' (already acted on this utterance)'); if (r.isFinal) utt.final = true; continue; }
         if (c.cmd.indexOf('choice:') === 0) {
@@ -1096,6 +1104,19 @@
   }
 
   function handleCommand(cmd, method = 'voice') {
+    if (!cmd) return;
+    if (cmd.indexOf('page:') === 0) {
+      var number = Number(cmd.slice(5));
+      // show() clamps indexes, so validate here before touching playback or history.
+      if (!Number.isInteger(number) || number < 1 || number > pages.length) return;
+      lastAct = { cmd: cmd, time: Date.now() };
+      if (mode === 'turn') stopRec();
+      if (BRANCH && number === 1) hist.length = 0;
+      show(number - 1, number === 1, method, 'jump');
+      // A choice prompt may have owned and released the only recognizer.
+      if (mode === 'always' && !recRunning && !recStarting) startRec();
+      return;
+    }
     lastAct = { cmd: cmd, time: Date.now() };
     if (cmd === 'home') {
       setMode('off');
@@ -1458,6 +1479,7 @@
         var mine = null;
         state = { phase: 'prompting', tryNumber: 1, maxTries: window.RetryFlow.loadSettings().maxTries };
         mine = window.RetryFlow.ask({
+          pageNavigation: pageNavigation,
           target: target.verb,
           synonyms: synonymsFor(target),
           analyticsChoices: VERBS.map(function (v) { return { label: v.verb }; }),
@@ -1668,6 +1690,7 @@
             });
           });
           mine = window.StoryVoice.ask({
+            pageNavigation: pageNavigation,
             choices: list,
             others: others,
             reject: function (texts) { return looksLikeQuestion(texts[0] || '', pageAt); },
@@ -1696,7 +1719,7 @@
           ctrl = mine;
           return true;
         }
-        // Pages without a spoken answer only listen for next / back / again / home.
+        // Pages without a spoken answer only listen for navigation and replay commands.
         // Show the volume indicator, but leave those commands exactly as they were.
         if (!audioPlaying && done) {
           window.StoryVoice.showCommands({

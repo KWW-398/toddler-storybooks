@@ -319,6 +319,10 @@
     if (!enabled) {updateMic(); begin(); return;}
     mic.start({
       lang:$('language').value,
+      pageNavigation: {
+        count: last - first + 1,
+        go: number => show(first + number - 1, false, false, 'voice', 'jump')
+      },
       forgiving:answering && window.StoryVoice ? forgiveTurn(current().turn) : null,
       showIndicator:!!window.StoryVoice,
       onReady(){listening=true; updateMic(); begin();},

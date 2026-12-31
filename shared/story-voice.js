@@ -217,6 +217,7 @@ box.innerHTML =
       target: target,
       synonyms: choices[0].synonyms || [],
       analyticsChoices: choices,
+      pageNavigation: o.pageNavigation,
       modelText: model,
       promptText: o.promptText || ('Can you say ' + cleanLabel(target) + '?'),
       skipPrompt: o.skipPrompt !== false,

@@ -405,14 +405,14 @@ check('every source page loads config and analytics once and has a distinct safe
   const files=['index.html','privacy/index.html','retry-demo/index.html'];
   for (const dir of ['books','episodes','labs']) {
     for(const name of fs.readdirSync(path.join(base,dir))) {
-      const f=path.join(dir,name,'index.html');
+      const f=path.posix.join(dir,name,'index.html');
       if (fs.existsSync(path.join(base,f))) files.push(f);
     }
   }
   for (const f of files) {
     const html=fs.readFileSync(path.join(base,f),'utf8');
     const scripts=[...html.matchAll(/<script[^>]*src="([^"?]*analytics(?:-config)?\.js)[^"]*"/g)].map(m=>m[1]);
-    assert.deepEqual(scripts.map(s=>path.relative(base,path.resolve(base,path.dirname(f),s))),
+    assert.deepEqual(scripts.map(s=>path.relative(base,path.resolve(base,path.dirname(f),s)).split(path.sep).join('/')),
       ['shared/analytics-config.js','shared/analytics.js'],f);
     const e=posthogEnv(FULL,{path:'/'+f});
     const {calls}=loadPosthog(e);e.drain();

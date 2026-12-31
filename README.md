@@ -14,6 +14,8 @@ Tap **▶ Start 開始** to open a page-turning story with **Always listening �
 
 Say **“next”**, **“next page”**, or **“forward”** to go forward. Say **“back”**, **“go back”**, or **“previous page”** to go back. You can also swipe or use the arrow keys. Narrated pages play automatically.
 
+To jump to a page, say **“first page”**, **“go back to the first page”**, **“second page”**, **“page three”** or **“last page”**. The first reading screen counts as page 1, including the cover when it appears in the story. In Bunny’s Picnic Rescue, follow the numbers shown for the selected mode or chapter. In The Vehicle Trip, each dot counts as a page, including alternate scenes. A request outside the page range leaves the current page in place.
+
 Say **“again”** to replay the current page without changing your place, or **“home”** to stop playback and listening and return to the bookshelf. Say either word by itself. If the narrator says the same word on that page, wait a second after the narration ends. For pages with text but no recording, “again” uses the device’s English voice when available. Image-only parent notes have no narration.
 
 Stories open in the normal view with controls visible. Use the full-screen button to enter full screen. Tap the middle of the picture, use the same button, or press Escape to leave full screen; the view changes only when you choose. Tap **Always listening** to turn the microphone off, or **Voice 語音** to listen only after narration. **Again** replays the page. **Mama 媽媽** and **Papa 爸爸** switch narrators where available.

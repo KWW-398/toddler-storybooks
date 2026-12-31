@@ -44,6 +44,7 @@ function browser(pathname, options = {}) {
       created.push(this);
     }
     append(...els) { this.children.push(...els); }
+    prepend(...els) { this.children.unshift(...els); }
     appendChild(el) { this.append(el); return el; }
     insertBefore(el) { this.children.unshift(el); }
     setAttribute(key, val) { this[key] = String(val); }
@@ -99,17 +100,19 @@ function browser(pathname, options = {}) {
       .replace(/import\('\.\/fullscreen\.js(?:\?v=[A-Za-z0-9]+)?'\)/, "Promise.resolve({installFullscreen:()=>({start(){},showControls(){},isActive(){return false}})})");
     vm.runInContext(source, w, {filename:file});
   }
-  function say(...texts) {
+  function hear(final, ...texts) {
     assert.equal(typeof rec?.onresult,'function', 'the page must have started its recognizer');
     const row = texts.map((transcript,i)=>({transcript, confidence:i ? 0.31 : 0.89}));
-    row.isFinal = true;
+    row.isFinal = final;
     rec.onresult({resultIndex:0,results:[row]});
   }
+  const say = (...texts) => hear(true, ...texts);
   const key = key => document.dispatchEvent(Object.assign(new Event('keydown'), {key}));
   const properties = name => events.filter(e=>e.name===name).map(e=>e.properties);
   const hide = () => w.dispatchEvent(new Event('pagehide'));
+  run('shared/page-commands.js');
   run('shared/retry-flow.js');
-  return { w, run, say, el, key, properties, hide, created, advance, events };
+  return { w, run, say, hear, el, key, properties, hide, created, advance, events };
 }
 
 function openBook(b) {
@@ -117,6 +120,62 @@ function openBook(b) {
   b.run('assets/reader.js');
   b.el('startBtn').click();
 }
+
+test('voice page requests are one-based and wait for a complete target', async () => {
+  const b = browser('/books/where-does-the-sun-go-at-night/');
+  openBook(b);
+  const r = b.w.__reader;
+  const ordinals = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth'.split(' ');
+  assert.equal(b.w.BOOK.pages.length, ordinals.length);
+  for (const [i, word] of ordinals.entries()) {
+    assert.equal(r.classify([word+' page']), 'page:'+(i+1));
+    assert.equal(r.classify(['page '+(i+1)]), 'page:'+(i+1));
+  }
+  b.say('last page');
+  assert.equal(r.index, 14);
+  await b.advance(800);
+  b.hear(false, 'go back');
+  b.hear(false, 'go back to the first');
+  b.hear(false, 'could you go back to the');
+  assert.equal(r.index, 14);
+  b.say('Go back to the first page.');
+  assert.equal(r.index, 0);
+  await b.advance(800);
+  b.hear(false, 'page 1');
+  b.say('Page eleven, please');
+  assert.equal(r.index, 10);
+  await b.advance(800);
+  for (const bad of ['page 0','page -1','page 1.5','16th page','go back to page 99','last page of the book is blue']) {
+    b.say(bad, 'back');
+    assert.equal(r.index, 10);
+  }
+  b.say('previous page');
+  assert.equal(r.index, 9);
+  assert.deepEqual(b.properties('page_turn').map(t=>[t.to_page,t.direction]), [
+    [15,'jump'],[1,'jump'],[11,'jump'],[10,'back']
+  ]);
+});
+
+test('invalid page requests preserve the active word prompt and valid jumps bypass scoring', async () => {
+  const b = browser('/books/what-can-momo-do/');
+  openBook(b);
+  b.el('player').onended();
+  await b.advance(1200);
+  const r = b.w.__reader, controller = r.momo.controller;
+  await controller.simulateVad({graceMs:900});
+  b.say('go back to page 100', 'jump');
+  await b.advance(1000);
+  assert.equal(controller.getState().tryNumber, 1);
+  assert.equal(controller.getState().listening, true);
+  b.hear(false, 'turn');
+  b.hear(false, 'turn to page 1');
+  assert.equal(r.index, 0);
+  b.say('turn to the 3rd page');
+  assert.equal(r.index, 2);
+  assert.equal(b.properties('voice_turn').at(-1).outcome, 'skipped');
+  assert.equal(b.properties('voice_turn').at(-1).vad_triggered, false);
+  assert.equal(b.properties('garden_growth').length, 0);
+});
 
 test('What Can Momo Do records its voice answer, tap and key turns, and drop-off', async () => {
   const b = browser('/books/what-can-momo-do/');
