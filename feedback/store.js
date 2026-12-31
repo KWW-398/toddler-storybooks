@@ -1,4 +1,4 @@
-// Only opaque IDs and start times are indexed. Keep audio separate so opening
+// Only opaque IDs, receipt state and start times are in cleartext. Keep audio separate so opening
 // the session list never loads every recording into memory.
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -136,7 +136,24 @@ export async function openStore() {
       if (ticket !== attempt) throw failure('locked');
       key = secret;
     },
-    async save(meta, blob) {
+    async tablet() {
+      const secret = unlocked();
+      const [record] = await run('readonly', (_, __, settings) => [settings.get('tablet')]);
+      if (!record) return null;
+      const bytes = await unseal(secret, ['tablet', header.salt], record);
+      unlocked(secret);
+      return JSON.parse(dec.decode(bytes));
+    },
+    async setTablet(device) {
+      const secret = unlocked();
+      const record = device && await seal(secret, ['tablet', header.salt], enc.encode(JSON.stringify(device)));
+      await run('readwrite', (_, __, settings) => {
+        unlocked(secret);
+        if (record) settings.put(record, 'tablet');
+        else settings.delete('tablet');
+      });
+    },
+    async save(meta, blob, target = null) {
       const secret = unlocked();
       const { id, startedAt } = meta;
       if (!id || !Number.isFinite(startedAt)) throw failure('invalid-session');
@@ -145,7 +162,7 @@ export async function openStore() {
       const recording = await seal(secret, ['audio', id, startedAt], await blob.arrayBuffer());
       await run('readwrite', (sessions, audio) => {
         unlocked(secret);
-        sessions.put({ id, startedAt, payload });
+        sessions.put({ id, startedAt, payload, target });
         audio.put(recording, id);
       });
     },
@@ -158,11 +175,11 @@ export async function openStore() {
     },
     // Existing rows have no receipt. A successful folder save is remembered
     // on that row only, so deleting a folder copy does not recreate it later.
-    async pendingCopies() {
+    async pendingCopies(target = null) {
       const secret = unlocked();
       const [rows] = await run('readonly', sessions => [sessions.getAll()]);
       unlocked(secret);
-      return new Set(rows.filter(row => !row.copied).map(row => row.id));
+      return new Set(rows.filter(row => !row.copied && (row.target ?? null) === target).map(row => row.id));
     },
     async markCopied(id) {
       const secret = unlocked();
@@ -197,6 +214,7 @@ export async function openStore() {
       await run('readwrite', (sessions, audio, settings) => {
         sessions.clear();
         audio.clear();
+        settings.delete('tablet');
         settings.put(next, 'vault');
       });
       header = next;

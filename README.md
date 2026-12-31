@@ -16,7 +16,13 @@ Select **Stop** and wait for the save message before leaving. Hiding the tab or 
 
 Recordings and timelines are encrypted in IndexedDB for the current browser and site origin. The library does not sync between devices or between GitHub Pages and Vercel. It removes sessions over 30 days old when opened. The passphrase cannot be recovered. Lock after review. Resetting the passphrase erases the library.
 
-The private Windows reader can also save an audio file and a JSON timeline to a personal OneDrive folder. This mode requires the separate local server, which supplies a write token at runtime. Only that version shows **OneDrive auto-save is on**. Existing uncopied sessions are copied after unlocking. An interrupted copy retries at the next unlock. A receipt prevents repeated copies. Wait for the save message before closing. OneDrive syncs the folder separately. Folder copies can be opened without a passphrase and must be deleted separately. The static site cannot write to this folder.
+The private Windows reader can save recordings to a personal OneDrive folder. Its local server supplies a write token at runtime. On the PC, previously uncopied sessions are copied after unlocking. OneDrive syncs the folder separately. Folder copies can be opened without a passphrase and must be deleted separately.
+
+### Paired tablets
+
+The website has no preconfigured destination. On a configured PC, open **Pair tablet** in the private reader. Connect both devices to the same private Tailscale network and scan the single-use code within ten minutes. Check the address, unlock or create the library on the tablet, then choose **Connect tablet**. Use the same browser and site on subsequent visits. Check for **OneDrive auto-save is on** before recording.
+
+Each session still requires permission. Keep the PC awake and the private reader running. New paired sessions send audio and a matching timeline by HTTPS to the PC. Browser-only sessions and pending copies belonging to an earlier pairing stay local. An interrupted copy retries on unlock and when connectivity returns while the library is open. A receipt prevents repeated copies. The tablet stores the write credential encrypted with the library passphrase. Disconnect in the browser or revoke from the PC. The private receiver, its address and credentials are not bundled in this site.
 
 The recorder uses the microphone and mixes in supported built-in narration where possible. Device speech synthesis and unsupported media may only be heard through the microphone. There is no system audio capture. All 22 shelf titles work inside the recorder. Camera and third-party player prototypes stay outside it. The recorder omits PostHog and uses a limited local timeline instead. The browser may still use an online speech service for voice commands.
 

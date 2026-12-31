@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#fff8e8">
   <meta name="robots" content="noindex">
   <!-- local-recorder -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; media-src blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://*.ts.net:8443; media-src blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Parent feedback · 家長使用回饋</title>
   <link rel="icon" href="../favicon.png">
   <link rel="stylesheet" href="feedback.css">
@@ -17,6 +18,7 @@
   <main id="desk">
     <nav>
       <a href="../">← Bookshelf <span lang="zh-Hant">書架</span></a>
+      <!-- tablet-setup -->
       <a href="../privacy/#feedback">Privacy <span lang="zh-Hant">隱私說明</span></a>
       <button id="lock" class="link" hidden>Lock · 鎖定</button>
     </nav>
@@ -33,12 +35,26 @@
       </div>
     </header>
     <noscript>Enable JavaScript to record a session. 請開啟 JavaScript。</noscript>
+    <section class="panel" id="pairPanel" hidden>
+      <h2>Connect this tablet · 連接平板</h2>
+      <p>Only continue if you just scanned the code on your own PC. Check that the address below matches the one on its screen.</p>
+      <p><strong id="pairHost"></strong></p>
+      <p>New recordings and timelines will go to this PC’s OneDrive folder for analysis. Earlier browser-only sessions stay here. Connecting replaces any tablet already paired to the PC.</p>
+      <p class="hint">Connect Tailscale on both devices. If your browser asks for local network access, allow it for this site to reach your PC.</p>
+      <p lang="zh-Hant" class="hint">請確認是自己的電腦。新錄音和操作紀錄會自動傳至這部電腦的 OneDrive 資料夾。</p>
+      <p id="pairHint">Unlock or create your browser library below to continue.</p>
+      <div class="row">
+        <button class="primary" id="connectTablet" hidden>Connect tablet · 連接</button>
+        <button class="link" id="skipPair">Cancel</button>
+      </div>
+    </section>
     <aside id="driveNote" hidden>
       <strong>OneDrive auto-save is on · 自動儲存至 OneDrive</strong>
-      <p>Unlocking copies previous unsaved sessions. Each new recording and its timeline also go to <b>Storybooks - Private Feedback</b> in your personal OneDrive for analysis.</p>
+      <p id="driveDestination">Unlocking copies previous unsaved sessions. Each new recording and its timeline also go to <b>Storybooks - Private Feedback</b> in your personal OneDrive for analysis.</p>
       <p class="hint">These files open without your library passphrase. Delete them separately in OneDrive. Cloud sync depends on the OneDrive app.</p>
       <p id="driveProgress" role="status"></p>
       <button id="retryCopies" class="link" hidden>Retry OneDrive copies</button>
+      <button id="disconnectTablet" class="link" hidden>Disconnect tablet</button>
     </aside>
     <p id="status" role="status" aria-live="polite">Opening this browser’s library…</p>
 
@@ -106,6 +122,7 @@
       <button class="link danger" id="clear">Erase library and passphrase</button>
     </section>
     <aside>
+      <p id="howToPair" hidden>To save new sessions to a PC, scan the pairing QR code displayed by your private Windows reader.</p>
       <strong id="retention">Your browser library is encrypted.</strong>
       <span id="storageInfo">Browser copies expire after 30 days and are removed when you next open this page. Clearing site data also removes them. Use this same device, browser and site address to return.</span>
       <a href="../privacy/#feedback">How recording works · 錄音與隱私</a>

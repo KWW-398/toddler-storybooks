@@ -1,7 +1,8 @@
 import { openStore } from './store.js';
 import { clock, describe, summary, byStory } from './usage.js';
 import { sessionArchive, audioExtension } from './export.js';
-import { usesFolder, saveCopy } from './folder.js';
+import { usesFolder, saveCopy, onPC, live, selectTablet, connectTablet, cancelInvitation,
+  pairedHost, invitedHost, targetId } from './folder.js';
 import { startSession, cancelRequest } from './recorder.js';
 
 const $ = id => document.getElementById(id);
@@ -10,12 +11,60 @@ const player = $('listen');
 const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 let store, sessions = [], selected, loading = 0, busy = false, unsaved = false, folderOnly = false;
 let jumps = [], highlighted;
-let pending = new Set();
+let pending = new Set(), generation = 0;
 
-if (usesFolder) {
-  for (const id of ['driveNote','driveConsent','driveZh']) $(id).hidden = false;
-  $('copyNotice').textContent = 'A readable copy goes to your personal OneDrive.';
+function displayConnection() {
+  const invited = invitedHost(), host = pairedHost();
+  $('pairPanel').hidden = !invited;
+  $('pairHost').textContent = invited || '';
+  $('connectTablet').hidden = !invited || !$('gate').hidden;
+  $('pairHint').hidden = $('gate').hidden;
+  $('disconnectTablet').hidden = !host;
+  $('howToPair').hidden = !live || !!invited || !!host;
+  for (const id of ['driveNote','driveConsent','driveZh']) $(id).hidden = !usesFolder;
+  if (host) {
+    $('driveDestination').textContent = 'Your recordings and timelines go to Storybooks - Private Feedback via ' +
+      host + '. Keep the PC awake and Tailscale connected. Unsent sessions retry when you unlock here.';
+  }
+  $('copyNotice').textContent = !usesFolder ? 'No automatic uploads.' :
+    host ? 'A readable copy goes to your paired PC’s OneDrive folder.' :
+    'A readable copy goes to your personal OneDrive.';
 }
+
+$('connectTablet').onclick = async () => {
+  if (busy || !invitedHost() || !$('gate').hidden) return;
+  if (pairedHost() && !confirm('Replace this connection? Any pending recordings for the old connection will stay on this tablet.')) return;
+  disable(true);
+  $('consent').checked = false;
+  try {
+    await connectTablet(store);
+    pending.clear();
+    progress();
+    displayConnection();
+    status('Tablet connected. New sessions will save to the paired OneDrive folder.');
+  } catch (_) {
+    status('Could not connect. Check Tailscale on both devices, keep the PC awake and scan a fresh code.', true);
+  } finally { disable(false); }
+};
+$('skipPair').onclick = () => {
+  cancelInvitation();
+  displayConnection();
+  disable(busy);
+};
+$('disconnectTablet').onclick = async () => {
+  if (busy || !confirm('Stop sending recordings to this PC? Pending copies will remain here. OneDrive files will not be deleted.')) return;
+  disable(true);
+  try {
+    await store.setTablet(null);
+    selectTablet(null);
+    $('consent').checked = false;
+    pending.clear();
+    displayConnection();
+    progress();
+    status('Disconnected. To revoke this tablet’s access, choose Revoke on the PC pairing page.');
+  } catch (e) { storageError(e); }
+  finally { disable(false); }
+};
 
 function progress(message = '', failed = false) {
   $('driveProgress').textContent = message;
@@ -24,6 +73,10 @@ function progress(message = '', failed = false) {
 }
 
 async function copySession(meta, blob, stored) {
+  // A parent may have disconnected or changed the pairing in another tab.
+  if (!onPC && (!pairedHost() || (await store.tablet())?.id !== targetId())) {
+    throw new Error('Check tablet connection');
+  }
   await saveCopy(meta, blob);
   if (stored) {
     await store.markCopied(meta.id);
@@ -32,21 +85,24 @@ async function copySession(meta, blob, stored) {
 }
 
 function showPending() {
-  if (pending.size) progress(pending.size + ' pending. Retry here or unlock again to finish copying.', true);
-  else progress('Saved to the OneDrive folder on this PC.');
+  if (pending.size) progress(pending.size + ' pending. ' + (onPC ? '' : 'Check Tailscale and the paired PC. ') +
+    'Retry here or unlock again to finish copying.', true);
+  else progress('Saved to the OneDrive folder on ' + (onPC ? 'this PC.' : 'your paired PC.'));
 }
 
 async function retryCopies() {
+  const run = generation;
   try {
-    pending = await store.pendingCopies();
+    pending = await store.pendingCopies(targetId());
     if (!pending.size) return progress();
     for (const meta of sessions) {
+      if (run !== generation || !usesFolder) return;
       if (!pending.has(meta.id)) continue;
       progress('Copying to the OneDrive folder… ' + pending.size + ' remaining.');
       try { await copySession(meta, await store.audio(meta.id), true); }
-      catch (_) { /* Keep the encrypted original for retry. */ }
+      catch (_) { break; } // Avoid repeated timeouts if the PC is asleep.
     }
-    showPending();
+    if (run === generation) showPending();
   } catch (_) { progress('Could not check pending recordings. Reopen the library to retry.', true); }
 }
 
@@ -55,6 +111,14 @@ $('retryCopies').onclick = async () => {
   disable(true);
   try { await retryCopies(); } finally { disable(false); }
 };
+
+function retryWhenVisible() {
+  if (!busy && !document.hidden && usesFolder && pending.size && !unsaved && !invitedHost()) {
+    $('retryCopies').click();
+  }
+}
+window.addEventListener('online', retryWhenVisible);
+document.addEventListener('visibilitychange', retryWhenVisible);
 
 function status(message = '', error = false) {
   $('status').textContent = message;
@@ -67,11 +131,11 @@ function element(tag, text) {
 }
 function disable(value) {
   busy = value;
-  for (const id of ['enter','reset','secret','lock','consent','remove','clear','sessions','exportAll','retryCopies']) {
+  for (const id of ['enter','reset','secret','lock','consent','remove','clear','sessions','exportAll','retryCopies','skipPair','connectTablet','disconnectTablet']) {
     if (id === 'sessions') $(id).inert = value;
     else $(id).disabled = value;
   }
-  $('start').disabled = !canRecord || value || !$('consent').checked || unsaved;
+  $('start').disabled = !canRecord || value || !$('consent').checked || unsaved || !!invitedHost();
 }
 function forgetReview() {
   loading++;
@@ -92,6 +156,8 @@ function forgetReview() {
   $('timeline').replaceChildren();
 }
 function lock() {
+  generation++;
+  selectTablet(null);
   store?.lock();
   pending.clear();
   progress();
@@ -113,6 +179,7 @@ function lock() {
   $('secret').autocomplete = known ? 'current-password' : 'new-password';
   $('enter').textContent = known ? 'Unlock library' : 'Create library';
   $('reset').hidden = !known;
+  displayConnection();
   disable(false);
   status();
 }
@@ -129,15 +196,18 @@ $('unlock').onsubmit = async event => {
   disable(true);
   try {
     await store.unlock($('secret').value);
+    if (live) selectTablet(await store.tablet());
     sessions = await store.list();
     $('secret').value = '';
     $('gate').hidden = true;
     $('lock').hidden = false;
     $('setup').hidden = !canRecord;
+    displayConnection();
     status();
     renderLibrary();
-    if (usesFolder && sessions.length) await retryCopies();
-    $('consent').focus({preventScroll:true});
+    if (usesFolder && sessions.length && !invitedHost()) await retryCopies();
+    if (invitedHost()) $('pairPanel').scrollIntoView({block:'start'});
+    else $('consent').focus({preventScroll:true});
   } catch (e) {
     lock();
     if (e.code === 'wrong-passphrase') status('That passphrase didn’t match. Try again.', true);
@@ -302,10 +372,11 @@ $('cancel').onclick = () => {
   status('Recording cancelled. No session saved.');
 };
 async function finished(meta, blob) {
+  const run = generation;
   if (!blob.size) {
     if (usesFolder && meta.events.length) {
       try {
-        await saveCopy(meta, new Blob());
+        await copySession(meta, new Blob(), false);
         status('No audio was captured. The action timeline was saved in your OneDrive folder.', true);
         ready();
         return;
@@ -317,17 +388,21 @@ async function finished(meta, blob) {
   }
   let stored = false, copied = false;
   try {
-    await store.save(meta, blob);
+    await store.save(meta, blob, targetId());
+    if (run !== generation) return;
     stored = true;
     sessions.unshift(meta);
   } catch (_) { /* A folder copy can still succeed if browser storage is full. */ }
+  if (run !== generation) return;
   if (usesFolder) {
     if (stored) pending.add(meta.id);
     progress('Saving audio and timeline to the OneDrive folder…');
+    if (stored && !onPC) status('Saved on this tablet. Copying to your paired PC…');
     try {
       await copySession(meta, blob, stored);
       copied = true;
     } catch (_) { /* Keep browser recovery independent from the folder. */ }
+    if (run !== generation) return;
     if (pending.size || copied) showPending();
     else progress();
   }
@@ -335,7 +410,7 @@ async function finished(meta, blob) {
     meta.stoppedBy === 'hidden' ? 'Recording stopped when the page was hidden. ' :
     'Recording was interrupted. Check the saved audio. ';
   const message = stored
-    ? copied ? 'Saved in this browser and your OneDrive folder on this PC.'
+    ? copied ? 'Saved in this browser and your OneDrive folder on ' + (onPC ? 'this PC.' : 'the paired PC.')
       : usesFolder ? 'Saved in this browser. The OneDrive copy is pending. Retry above or unlock again.'
       : 'Saved in this browser.'
     : copied ? 'Saved to the OneDrive folder only. The browser library could not save this session.'
@@ -346,7 +421,7 @@ async function finished(meta, blob) {
   review(meta, blob, copied && !stored);
 }
 $('start').onclick = async () => {
-  if (!canRecord || busy || unsaved || !$('consent').checked || document.hidden) return;
+  if (!canRecord || busy || unsaved || invitedHost() || !$('consent').checked || document.hidden) return;
   disable(true);
   forgetReview();
   status('Allow microphone access to start. You can cancel while waiting.');

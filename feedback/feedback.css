@@ -50,6 +50,9 @@ aside a { display:block; margin-top:8px }
 #driveNote p { margin-top:5px }
 #driveProgress:not(:empty) { font-weight:700 }
 #driveProgress[data-error] { color:#922f20 }
+#pairHost,#driveDestination { overflow-wrap:anywhere }
+#retryCopies { margin-right:14px }
+#howToPair { margin-bottom:12px }
 #copyNotice { font-weight:700 }
 #status:not(:empty) { margin-bottom:18px; padding:12px 16px; background:#ffebbb; border-radius:12px }
 #status[data-error] { background:#ffe5d9; color:#922f20 }
