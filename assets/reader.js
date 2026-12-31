@@ -1734,10 +1734,17 @@
   }
 
   // ---------- start ----------
+  // Keep one bookshelf link and only expose the active screen to keyboard users.
+  var home = $('home');
+  startEl.prepend(home);
+  reader.inert = true;
+
   function beginStory(withMic) {
     if (started) return;
     started = true;
     startEl.classList.add('gone');
+    $('topbar').prepend(home);
+    reader.inert = false;
     unlockWebAudio();
     if (MOMO && withMic) window.RetryFlow.unlockAudio();
     show(0);

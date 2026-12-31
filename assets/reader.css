@@ -81,7 +81,15 @@ body { --control-height: clamp(44px, 6vh, 56px); }
 #start { position: fixed; inset: 0; z-index: 20; background: #fbf3e1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
 #start.gone { display: none; }
-#startCover { max-height: 72%; max-width: 92%; object-fit: contain; border-radius: 16px; box-shadow: 0 8px 24px rgba(90,61,43,.25); }
+#start > #home {
+  position: absolute; top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left));
+  min-width: 44px; min-height: 44px; display: grid; place-items: center;
+}
+#startCover {
+  /* Leave room beside the cover for Home on narrower landscape screens. */
+  max-width: min(92%, calc(100% - 96px - 2 * env(safe-area-inset-left)));
+  max-height: 72%; object-fit: contain; border-radius: 16px; box-shadow: 0 8px 24px rgba(90,61,43,.25);
+}
 #startBtn { font-size: clamp(26px, 4.5vw, 44px); font-weight: 900; color: #fff; background: #e0663a; padding: 14px 48px; border-radius: 999px;
   box-shadow: 0 7px 0 #b04a26, 0 10px 20px rgba(90,61,43,.25); }
 #startBtn:active { transform: translateY(5px); box-shadow: 0 2px 0 #b04a26; }
